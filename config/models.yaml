@@ -1,0 +1,9 @@
+﻿models:
+  reasoning:
+    default: qwen2.5:3b
+  coding:
+    default: qwen2.5:3b
+  vision:
+    default: qwen2.5:3b
+  embedding:
+    default: nomic-embed-text
