@@ -5,7 +5,7 @@ import httpx
 from app.core.config import settings
 from app.core.database import get_db
 
-router = APIRouter(prefix="/api/v1/health", tags=["health"])
+router = APIRouter(prefix="/health", tags=["health"])
 
 
 @router.get("")
