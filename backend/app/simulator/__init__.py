@@ -1,18 +1,32 @@
 ﻿"""Deterministic industrial telemetry simulator package."""
 
-from app.simulator.assets import ASSETS, AssetSpec
-from app.simulator.engine import TelemetryEngine, TelemetryPoint
+from app.simulator.assets import ASSETS, AssetSpec, SENSORS, SensorThresholds
+from app.simulator.engine import (
+    SCENARIO_SIGNATURES,
+    ScenarioSignature,
+    TelemetryReading,
+    generate_reading,
+)
 from app.simulator.scenarios import SCENARIOS, ScenarioMode, ScenarioSpec
-from app.simulator.status import SimulatorStatus, get_simulator_status
+from app.simulator.status import (
+    SensorHealthStatus,
+    TelemetryStatusReport,
+    classify_reading_status,
+)
 
 __all__ = [
     "ASSETS",
     "AssetSpec",
     "SCENARIOS",
+    "SCENARIO_SIGNATURES",
+    "SENSORS",
     "ScenarioMode",
+    "ScenarioSignature",
     "ScenarioSpec",
-    "SimulatorStatus",
-    "TelemetryEngine",
-    "TelemetryPoint",
-    "get_simulator_status",
+    "SensorHealthStatus",
+    "SensorThresholds",
+    "TelemetryReading",
+    "TelemetryStatusReport",
+    "classify_reading_status",
+    "generate_reading",
 ]

@@ -1,131 +1,238 @@
-﻿"""Pure-Python hash-based deterministic telemetry engine."""
+﻿"""Pure-function deterministic industrial telemetry engine."""
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from enum import Enum
 import hashlib
 import math
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.simulator.assets import ASSETS, AssetSpec, MetricEnvelope
-from app.simulator.scenarios import SCENARIOS, ScenarioMode, ScenarioSpec
+from app.simulator.assets import ASSETS, AssetSpec, SENSORS, SensorThresholds
+from app.simulator.scenarios import SCENARIOS, ScenarioMode
 
 
-@dataclass(frozen=True)
-class TelemetryPoint:
-    """Single deterministic telemetry reading for an asset metric."""
+class RampShape(str, Enum):
+    """Shape of a deterministic scenario fault ramp over ticks."""
 
-    asset_id: str
-    metric: str
+    NONE = "none"
+    QUADRATIC_EASE_IN = "quadratic_ease_in"
+    LINEAR = "linear"
+    QUADRATIC_DROP = "quadratic_drop"
+    DUAL_RAMP = "dual_ramp"
+
+
+class ScenarioSignature(BaseModel):
+    """Documentation metadata describing a scenario signature."""
+
+    model_config = ConfigDict(frozen=True)
+
+    scenario: ScenarioMode
+    affected_sensors: list[str]
+    ramp_shape: RampShape
+    ramp_ticks: int
+    final_multiple_of_nominal: dict[str, float]
+    notes: str
+
+
+SCENARIO_SIGNATURES: dict[ScenarioMode, ScenarioSignature] = {
+    ScenarioMode.NORMAL: ScenarioSignature(
+        scenario=ScenarioMode.NORMAL,
+        affected_sensors=[],
+        ramp_shape=RampShape.NONE,
+        ramp_ticks=20,
+        final_multiple_of_nominal={s: 1.0 for s in SENSORS},
+        notes="All sensors remain near nominal within normal_band.",
+    ),
+    ScenarioMode.OVERHEATING: ScenarioSignature(
+        scenario=ScenarioMode.OVERHEATING,
+        affected_sensors=["temperature", "motor_current"],
+        ramp_shape=RampShape.QUADRATIC_EASE_IN,
+        ramp_ticks=20,
+        final_multiple_of_nominal={"temperature": 1.75, "motor_current": 1.12},
+        notes="temperature ramps quadratically to 1.75x nominal; motor_current rises slightly to 1.12x nominal.",
+    ),
+    ScenarioMode.HIGH_VIBRATION: ScenarioSignature(
+        scenario=ScenarioMode.HIGH_VIBRATION,
+        affected_sensors=["vibration"],
+        ramp_shape=RampShape.LINEAR,
+        ramp_ticks=20,
+        final_multiple_of_nominal={"vibration": 3.20},
+        notes="vibration ramps linearly to 3.20x nominal.",
+    ),
+    ScenarioMode.LOW_PRESSURE: ScenarioSignature(
+        scenario=ScenarioMode.LOW_PRESSURE,
+        affected_sensors=["pressure"],
+        ramp_shape=RampShape.QUADRATIC_DROP,
+        ramp_ticks=20,
+        final_multiple_of_nominal={"pressure": 0.35},
+        notes="pressure ramps down quadratically to 0.35x nominal.",
+    ),
+    ScenarioMode.MOTOR_OVERCURRENT: ScenarioSignature(
+        scenario=ScenarioMode.MOTOR_OVERCURRENT,
+        affected_sensors=["motor_current", "rpm"],
+        ramp_shape=RampShape.LINEAR,
+        ramp_ticks=20,
+        final_multiple_of_nominal={"motor_current": 1.80, "rpm": 0.94},
+        notes="motor_current ramps linearly to 1.80x nominal; rpm dips slightly to 0.94x nominal.",
+    ),
+    ScenarioMode.COMBINED_OVERHEATING_VIBRATION: ScenarioSignature(
+        scenario=ScenarioMode.COMBINED_OVERHEATING_VIBRATION,
+        affected_sensors=["temperature", "vibration"],
+        ramp_shape=RampShape.DUAL_RAMP,
+        ramp_ticks=20,
+        final_multiple_of_nominal={"temperature": 1.75, "vibration": 3.20},
+        notes="temperature ramps quadratically to 1.75x nominal and vibration ramps linearly to 3.20x nominal.",
+    ),
+}
+
+
+class TelemetryReading(BaseModel):
+    """Pydantic v2 reading model for a single sensor on a machine at a tick."""
+
+    model_config = ConfigDict(frozen=True)
+
+    machine_id: str
+    machine_type: str
+    sensor: str
+    scenario: ScenarioMode
+    tick: int = Field(ge=0)
+    scenario_start_tick: int = Field(ge=0)
+    seed: str
     value: float
     unit: str
-    scenario: ScenarioMode
-    step: int
-    timestamp: str
-    seed: str
-    is_anomalous: bool
+    nominal: float
+    warning_threshold: float
+    critical_threshold: float
+    fault_active: bool
 
 
-def _unit_float_from_hash(parts: tuple[str, ...]) -> float:
-    """Map arbitrary string parts deterministically into [0.0, 1.0)."""
-    payload = "|".join(parts).encode("utf-8")
+def _rng_unit_signed(seed: str, machine_id: str, sensor: str, tick: int) -> float:
+    """Deterministic float in [-1.0, 1.0] from SHA-256 over (seed, machine_id, sensor, tick)."""
+    payload = f"{seed}|{machine_id}|{sensor}|{tick}".encode("utf-8")
     digest = hashlib.sha256(payload).digest()
-    integer = int.from_bytes(digest[:8], byteorder="big", signed=False)
-    return integer / float(1 << 64)
+    raw_int = int.from_bytes(digest[:8], byteorder="big", signed=False)
+    unit = raw_int / float((1 << 64) - 1)
+    return (unit * 2.0) - 1.0
 
 
-class TelemetryEngine:
-    """Stateless-friendly, reproducible industrial telemetry generator."""
+def _ramp_progress(tick: int, scenario_start_tick: int, ramp_ticks: int) -> float:
+    """Normalized progress in [0.0, 1.0] once tick >= scenario_start_tick."""
+    if tick < scenario_start_tick:
+        return 0.0
+    elapsed = tick - scenario_start_tick
+    if ramp_ticks <= 0:
+        return 1.0
+    return min(max(elapsed / float(ramp_ticks), 0.0), 1.0)
 
-    def __init__(
-        self,
-        seed: str = "workbench-sim-v1",
-        step_seconds: int = 5,
-        base_time: datetime | None = None,
-    ) -> None:
-        if step_seconds <= 0:
-            raise ValueError("step_seconds must be positive")
-        self.seed = seed
-        self.step_seconds = step_seconds
-        self.base_time = (
-            base_time.astimezone(timezone.utc)
-            if base_time is not None
-            else datetime(2026, 12, 8, 0, 0, 0, tzinfo=timezone.utc)
+
+def _target_mean(
+    sensor: str,
+    thresholds: SensorThresholds,
+    scenario: ScenarioMode,
+    tick: int,
+    scenario_start_tick: int,
+) -> tuple[float, bool]:
+    """Compute target mean value and whether the fault ramp is active for this sensor."""
+    spec = SCENARIOS[scenario]
+    if scenario == ScenarioMode.NORMAL or tick < scenario_start_tick:
+        return thresholds.nominal, False
+
+    p = _ramp_progress(tick, scenario_start_tick, spec.ramp_ticks)
+    if scenario == ScenarioMode.OVERHEATING:
+        if sensor == "temperature":
+            factor = 1.0 + ((spec.primary_final_multiple - 1.0) * (p * p))
+            return thresholds.nominal * factor, True
+        if sensor == "motor_current":
+            factor = 1.0 + ((spec.secondary_final_multiple - 1.0) * p)
+            return thresholds.nominal * factor, True
+        return thresholds.nominal, False
+
+    if scenario == ScenarioMode.HIGH_VIBRATION:
+        if sensor == "vibration":
+            factor = 1.0 + ((spec.primary_final_multiple - 1.0) * p)
+            return thresholds.nominal * factor, True
+        return thresholds.nominal, False
+
+    if scenario == ScenarioMode.LOW_PRESSURE:
+        if sensor == "pressure":
+            factor = 1.0 + ((spec.primary_final_multiple - 1.0) * (p * p))
+            return thresholds.nominal * factor, True
+        return thresholds.nominal, False
+
+    if scenario == ScenarioMode.MOTOR_OVERCURRENT:
+        if sensor == "motor_current":
+            factor = 1.0 + ((spec.primary_final_multiple - 1.0) * p)
+            return thresholds.nominal * factor, True
+        if sensor == "rpm":
+            factor = 1.0 + ((spec.secondary_final_multiple - 1.0) * p)
+            return thresholds.nominal * factor, True
+        return thresholds.nominal, False
+
+    if scenario == ScenarioMode.COMBINED_OVERHEATING_VIBRATION:
+        if sensor == "temperature":
+            factor = 1.0 + ((spec.primary_final_multiple - 1.0) * (p * p))
+            return thresholds.nominal * factor, True
+        if sensor == "vibration":
+            factor = 1.0 + ((spec.secondary_final_multiple - 1.0) * p)
+            return thresholds.nominal * factor, True
+        return thresholds.nominal, False
+
+    return thresholds.nominal, False
+
+
+def generate_reading(
+    machine_id: str,
+    scenario: ScenarioMode | str,
+    tick: int,
+    scenario_start_tick: int = 0,
+    seed: str = "workbench-sim-v1",
+    sensor: str = "temperature",
+) -> TelemetryReading:
+    """Pure function generating a deterministic Pydantic v2 telemetry reading."""
+    if not isinstance(tick, int) or isinstance(tick, bool) or tick < 0:
+        raise ValueError(f"tick must be a non-negative integer, got {tick!r}")
+    if not isinstance(scenario_start_tick, int) or isinstance(scenario_start_tick, bool) or scenario_start_tick < 0:
+        raise ValueError(
+            f"scenario_start_tick must be a non-negative integer, got {scenario_start_tick!r}"
         )
 
-    def _compute_metric_value(
-        self,
-        asset_id: str,
-        metric_name: str,
-        envelope: MetricEnvelope,
-        scenario_spec: ScenarioSpec,
-        step: int,
-    ) -> tuple[float, bool]:
-        span = max(envelope.max_value - envelope.min_value, 1.0)
-        u_phase = _unit_float_from_hash((self.seed, asset_id, metric_name, "phase"))
-        u_noise = _unit_float_from_hash((self.seed, asset_id, metric_name, str(step), "noise"))
-        u_anom = _unit_float_from_hash((self.seed, asset_id, metric_name, str(step), "anom"))
+    asset: AssetSpec | None = ASSETS.get(machine_id)
+    if asset is None:
+        raise KeyError(f"Unknown machine_id {machine_id!r}. Valid machines: {sorted(ASSETS.keys())}")
 
-        phase = (2.0 * math.pi * u_phase) + (step * 0.22 * scenario_spec.drift_multiplier)
-        wave = math.sin(phase) * (span * 0.08 * scenario_spec.drift_multiplier)
-        centered_noise = ((u_noise * 2.0) - 1.0) * (span * scenario_spec.noise_amplitude_ratio)
-        bias = span * scenario_spec.bias_shift_ratio
+    try:
+        scenario_mode = scenario if isinstance(scenario, ScenarioMode) else ScenarioMode(scenario)
+    except ValueError as exc:
+        valid_modes = [m.value for m in ScenarioMode]
+        raise ValueError(f"Unknown scenario {scenario!r}. Valid scenarios: {valid_modes}") from exc
 
-        is_anomalous = scenario_spec.anomaly_probability > 0.0 and u_anom < scenario_spec.anomaly_probability
-        spike = 0.0
-        if is_anomalous:
-            direction = 1.0 if envelope.critical_high >= envelope.nominal else -1.0
-            spike = direction * span * (0.25 + (0.20 * u_anom))
+    if sensor not in asset.sensors:
+        raise KeyError(f"Unknown sensor {sensor!r} for machine {machine_id!r}. Valid sensors: {list(SENSORS)}")
 
-        raw_value = envelope.nominal + wave + centered_noise + bias + spike
-        rounded_value = round(raw_value, 4)
-        return rounded_value, is_anomalous
+    thresholds = asset.sensors[sensor]
+    mean_val, fault_active = _target_mean(
+        sensor=sensor,
+        thresholds=thresholds,
+        scenario=scenario_mode,
+        tick=tick,
+        scenario_start_tick=scenario_start_tick,
+    )
+    signed_unit = _rng_unit_signed(seed=seed, machine_id=machine_id, sensor=sensor, tick=tick)
+    noise = signed_unit * thresholds.normal_band
+    clamped = min(max(mean_val + noise, thresholds.min_physical), thresholds.max_physical)
+    if math.isnan(clamped) or math.isinf(clamped):
+        raise ValueError("Computed telemetry value is non-finite")
 
-    def generate_asset_telemetry(
-        self,
-        asset_id: str,
-        step: int = 0,
-        scenario: ScenarioMode = ScenarioMode.NORMAL,
-    ) -> list[TelemetryPoint]:
-        """Generate deterministic points for every metric of a given asset at step."""
-        if step < 0:
-            raise ValueError("step must be non-negative")
-        asset: AssetSpec | None = ASSETS.get(asset_id)
-        if asset is None:
-            raise KeyError(f"Unknown asset_id: {asset_id}")
-
-        scenario_spec = SCENARIOS[scenario]
-        ts = (self.base_time + timedelta(seconds=step * self.step_seconds)).isoformat()
-        points: list[TelemetryPoint] = []
-
-        for metric_name, envelope in asset.metrics.items():
-            value, is_anomalous = self._compute_metric_value(
-                asset_id=asset.asset_id,
-                metric_name=metric_name,
-                envelope=envelope,
-                scenario_spec=scenario_spec,
-                step=step,
-            )
-            points.append(
-                TelemetryPoint(
-                    asset_id=asset.asset_id,
-                    metric=metric_name,
-                    value=value,
-                    unit=envelope.unit,
-                    scenario=scenario,
-                    step=step,
-                    timestamp=ts,
-                    seed=self.seed,
-                    is_anomalous=is_anomalous,
-                )
-            )
-        return points
-
-    def generate_fleet_telemetry(
-        self,
-        step: int = 0,
-        scenario: ScenarioMode = ScenarioMode.NORMAL,
-    ) -> dict[str, list[TelemetryPoint]]:
-        """Generate deterministic telemetry across all registered assets."""
-        return {
-            asset_id: self.generate_asset_telemetry(asset_id=asset_id, step=step, scenario=scenario)
-            for asset_id in sorted(ASSETS.keys())
-        }
+    return TelemetryReading(
+        machine_id=asset.machine_id,
+        machine_type=asset.machine_type,
+        sensor=sensor,
+        scenario=scenario_mode,
+        tick=tick,
+        scenario_start_tick=scenario_start_tick,
+        seed=seed,
+        value=round(clamped, 6),
+        unit=thresholds.unit,
+        nominal=thresholds.nominal,
+        warning_threshold=thresholds.warning_threshold,
+        critical_threshold=thresholds.critical_threshold,
+        fault_active=fault_active,
+    )

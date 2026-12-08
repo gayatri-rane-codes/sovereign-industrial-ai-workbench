@@ -1,56 +1,73 @@
-﻿"""Deterministic operating scenarios from NORMAL to CRITICAL."""
+﻿"""Fixed scenario definitions for deterministic industrial telemetry simulation."""
 
-from dataclasses import dataclass
 from enum import Enum
+from pydantic import BaseModel, ConfigDict
 
 
 class ScenarioMode(str, Enum):
-    """Supported telemetry operating modes."""
+    """Supported telemetry scenarios."""
 
     NORMAL = "NORMAL"
-    ELEVATED = "ELEVATED"
-    DEGRADED = "DEGRADED"
-    CRITICAL = "CRITICAL"
+    OVERHEATING = "OVERHEATING"
+    HIGH_VIBRATION = "HIGH_VIBRATION"
+    LOW_PRESSURE = "LOW_PRESSURE"
+    MOTOR_OVERCURRENT = "MOTOR_OVERCURRENT"
+    COMBINED_OVERHEATING_VIBRATION = "COMBINED_OVERHEATING_VIBRATION"
 
 
-@dataclass(frozen=True)
-class ScenarioSpec:
-    """Parameters shaping deterministic telemetry per scenario mode."""
+class ScenarioSpec(BaseModel):
+    """Ramp parameters per scenario mode."""
+
+    model_config = ConfigDict(frozen=True)
 
     mode: ScenarioMode
-    drift_multiplier: float
-    noise_amplitude_ratio: float
-    bias_shift_ratio: float
-    anomaly_probability: float
+    ramp_ticks: int = 20
+    primary_final_multiple: float = 1.0
+    secondary_sensor: str | None = None
+    secondary_final_multiple: float = 1.0
 
 
 SCENARIOS: dict[ScenarioMode, ScenarioSpec] = {
     ScenarioMode.NORMAL: ScenarioSpec(
         mode=ScenarioMode.NORMAL,
-        drift_multiplier=0.15,
-        noise_amplitude_ratio=0.015,
-        bias_shift_ratio=0.0,
-        anomaly_probability=0.0,
+        ramp_ticks=20,
+        primary_final_multiple=1.0,
+        secondary_sensor=None,
+        secondary_final_multiple=1.0,
     ),
-    ScenarioMode.ELEVATED: ScenarioSpec(
-        mode=ScenarioMode.ELEVATED,
-        drift_multiplier=0.45,
-        noise_amplitude_ratio=0.025,
-        bias_shift_ratio=0.06,
-        anomaly_probability=0.05,
+    ScenarioMode.OVERHEATING: ScenarioSpec(
+        mode=ScenarioMode.OVERHEATING,
+        ramp_ticks=20,
+        primary_final_multiple=1.75,
+        secondary_sensor="motor_current",
+        secondary_final_multiple=1.12,
     ),
-    ScenarioMode.DEGRADED: ScenarioSpec(
-        mode=ScenarioMode.DEGRADED,
-        drift_multiplier=0.85,
-        noise_amplitude_ratio=0.04,
-        bias_shift_ratio=0.14,
-        anomaly_probability=0.20,
+    ScenarioMode.HIGH_VIBRATION: ScenarioSpec(
+        mode=ScenarioMode.HIGH_VIBRATION,
+        ramp_ticks=20,
+        primary_final_multiple=3.20,
+        secondary_sensor=None,
+        secondary_final_multiple=1.0,
     ),
-    ScenarioMode.CRITICAL: ScenarioSpec(
-        mode=ScenarioMode.CRITICAL,
-        drift_multiplier=1.40,
-        noise_amplitude_ratio=0.06,
-        bias_shift_ratio=0.26,
-        anomaly_probability=0.55,
+    ScenarioMode.LOW_PRESSURE: ScenarioSpec(
+        mode=ScenarioMode.LOW_PRESSURE,
+        ramp_ticks=20,
+        primary_final_multiple=0.35,
+        secondary_sensor=None,
+        secondary_final_multiple=1.0,
+    ),
+    ScenarioMode.MOTOR_OVERCURRENT: ScenarioSpec(
+        mode=ScenarioMode.MOTOR_OVERCURRENT,
+        ramp_ticks=20,
+        primary_final_multiple=1.80,
+        secondary_sensor="rpm",
+        secondary_final_multiple=0.94,
+    ),
+    ScenarioMode.COMBINED_OVERHEATING_VIBRATION: ScenarioSpec(
+        mode=ScenarioMode.COMBINED_OVERHEATING_VIBRATION,
+        ramp_ticks=20,
+        primary_final_multiple=1.75,
+        secondary_sensor="vibration",
+        secondary_final_multiple=3.20,
     ),
 }

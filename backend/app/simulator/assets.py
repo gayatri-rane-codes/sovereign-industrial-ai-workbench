@@ -1,78 +1,320 @@
-﻿"""Industrial asset definitions and nominal operating envelopes."""
+﻿"""Asset specifications and sensor thresholds for the industrial telemetry simulator."""
 
-from dataclasses import dataclass
+from pydantic import BaseModel, ConfigDict, Field
+
+SENSORS: tuple[str, ...] = (
+    "temperature",
+    "vibration",
+    "pressure",
+    "rpm",
+    "motor_current",
+)
 
 
-@dataclass(frozen=True)
-class MetricEnvelope:
-    """Nominal operating bounds and engineering units for a single metric."""
+class SensorThresholds(BaseModel):
+    """Nominal operating value, normal half-band, and WARNING/CRITICAL limits."""
 
-    unit: str
+    model_config = ConfigDict(frozen=True)
+
+    unit: str = Field(min_length=1)
     nominal: float
-    min_value: float
-    max_value: float
-    critical_high: float
-    critical_low: float | None = None
+    normal_band: float = Field(gt=0.0)
+    warning_threshold: float
+    critical_threshold: float
+    higher_is_worse: bool = True
+    min_physical: float
+    max_physical: float
 
 
-@dataclass(frozen=True)
-class AssetSpec:
-    """Immutable specification of a simulated industrial asset."""
+class AssetSpec(BaseModel):
+    """Immutable specification of a simulated industrial machine."""
 
-    asset_id: str
-    name: str
-    asset_type: str
-    line: str
-    metrics: dict[str, MetricEnvelope]
+    model_config = ConfigDict(frozen=True)
+
+    machine_id: str = Field(min_length=1)
+    machine_type: str = Field(min_length=1)
+    sensors: dict[str, SensorThresholds]
 
 
 ASSETS: dict[str, AssetSpec] = {
-    "TURB-01": AssetSpec(
-        asset_id="TURB-01",
-        name="Primary Steam Turbine 01",
-        asset_type="steam_turbine",
-        line="LINE-A",
-        metrics={
-            "temperature_c": MetricEnvelope("C", 485.0, 420.0, 520.0, 565.0, 380.0),
-            "vibration_mm_s": MetricEnvelope("mm/s", 2.1, 0.5, 4.5, 7.5, 0.0),
-            "rpm": MetricEnvelope("rpm", 3600.0, 3450.0, 3700.0, 3900.0, 3100.0),
-            "bearing_oil_temp_c": MetricEnvelope("C", 58.0, 45.0, 70.0, 88.0, 35.0),
+    "CNC-001": AssetSpec(
+        machine_id="CNC-001",
+        machine_type="CNC machine",
+        sensors={
+            "temperature": SensorThresholds(
+                unit="C",
+                nominal=44.0,
+                normal_band=2.5,
+                warning_threshold=58.0,
+                critical_threshold=72.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=180.0,
+            ),
+            "vibration": SensorThresholds(
+                unit="mm/s",
+                nominal=1.4,
+                normal_band=0.25,
+                warning_threshold=3.2,
+                critical_threshold=5.5,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=40.0,
+            ),
+            "pressure": SensorThresholds(
+                unit="bar",
+                nominal=6.2,
+                normal_band=0.35,
+                warning_threshold=4.8,
+                critical_threshold=3.5,
+                higher_is_worse=False,
+                min_physical=0.0,
+                max_physical=20.0,
+            ),
+            "rpm": SensorThresholds(
+                unit="rpm",
+                nominal=12000.0,
+                normal_band=250.0,
+                warning_threshold=14200.0,
+                critical_threshold=16000.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=30000.0,
+            ),
+            "motor_current": SensorThresholds(
+                unit="A",
+                nominal=18.0,
+                normal_band=1.0,
+                warning_threshold=24.0,
+                critical_threshold=30.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=120.0,
+            ),
         },
     ),
-    "PUMP-02": AssetSpec(
-        asset_id="PUMP-02",
-        name="Feedwater Centrifugal Pump 02",
-        asset_type="centrifugal_pump",
-        line="LINE-A",
-        metrics={
-            "flow_rate_m3_h": MetricEnvelope("m3/h", 240.0, 180.0, 290.0, 340.0, 110.0),
-            "discharge_pressure_bar": MetricEnvelope("bar", 42.0, 35.0, 48.0, 56.0, 24.0),
-            "motor_current_a": MetricEnvelope("A", 118.0, 90.0, 140.0, 175.0, 60.0),
-            "vibration_mm_s": MetricEnvelope("mm/s", 1.8, 0.4, 3.8, 6.8, 0.0),
+    "CNC-002": AssetSpec(
+        machine_id="CNC-002",
+        machine_type="CNC machine",
+        sensors={
+            "temperature": SensorThresholds(
+                unit="C",
+                nominal=46.5,
+                normal_band=2.8,
+                warning_threshold=60.0,
+                critical_threshold=75.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=180.0,
+            ),
+            "vibration": SensorThresholds(
+                unit="mm/s",
+                nominal=1.6,
+                normal_band=0.30,
+                warning_threshold=3.6,
+                critical_threshold=6.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=40.0,
+            ),
+            "pressure": SensorThresholds(
+                unit="bar",
+                nominal=6.0,
+                normal_band=0.30,
+                warning_threshold=4.6,
+                critical_threshold=3.3,
+                higher_is_worse=False,
+                min_physical=0.0,
+                max_physical=20.0,
+            ),
+            "rpm": SensorThresholds(
+                unit="rpm",
+                nominal=10000.0,
+                normal_band=220.0,
+                warning_threshold=12000.0,
+                critical_threshold=13800.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=30000.0,
+            ),
+            "motor_current": SensorThresholds(
+                unit="A",
+                nominal=21.0,
+                normal_band=1.2,
+                warning_threshold=28.0,
+                critical_threshold=35.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=120.0,
+            ),
         },
     ),
-    "COMP-03": AssetSpec(
-        asset_id="COMP-03",
-        name="Plant Air Reciprocating Compressor 03",
-        asset_type="air_compressor",
-        line="LINE-B",
-        metrics={
-            "discharge_pressure_bar": MetricEnvelope("bar", 8.2, 7.0, 9.2, 10.8, 5.5),
-            "discharge_temp_c": MetricEnvelope("C", 132.0, 105.0, 155.0, 185.0, 80.0),
-            "motor_current_a": MetricEnvelope("A", 94.0, 75.0, 112.0, 142.0, 50.0),
-            "vibration_mm_s": MetricEnvelope("mm/s", 2.6, 0.8, 4.8, 8.0, 0.0),
+    "PRESS-001": AssetSpec(
+        machine_id="PRESS-001",
+        machine_type="hydraulic press",
+        sensors={
+            "temperature": SensorThresholds(
+                unit="C",
+                nominal=52.0,
+                normal_band=3.0,
+                warning_threshold=68.0,
+                critical_threshold=84.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=200.0,
+            ),
+            "vibration": SensorThresholds(
+                unit="mm/s",
+                nominal=2.5,
+                normal_band=0.40,
+                warning_threshold=5.2,
+                critical_threshold=8.5,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=50.0,
+            ),
+            "pressure": SensorThresholds(
+                unit="bar",
+                nominal=180.0,
+                normal_band=6.0,
+                warning_threshold=135.0,
+                critical_threshold=95.0,
+                higher_is_worse=False,
+                min_physical=0.0,
+                max_physical=400.0,
+            ),
+            "rpm": SensorThresholds(
+                unit="rpm",
+                nominal=1450.0,
+                normal_band=35.0,
+                warning_threshold=1720.0,
+                critical_threshold=1950.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=6000.0,
+            ),
+            "motor_current": SensorThresholds(
+                unit="A",
+                nominal=65.0,
+                normal_band=3.0,
+                warning_threshold=86.0,
+                critical_threshold=108.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=300.0,
+            ),
         },
     ),
-    "CHLR-04": AssetSpec(
-        asset_id="CHLR-04",
-        name="Process Chiller Unit 04",
-        asset_type="industrial_chiller",
-        line="LINE-B",
-        metrics={
-            "supply_temp_c": MetricEnvelope("C", 7.2, 5.0, 10.0, 15.5, 2.0),
-            "return_temp_c": MetricEnvelope("C", 12.4, 9.5, 15.5, 21.0, 5.0),
-            "compressor_current_a": MetricEnvelope("A", 82.0, 62.0, 102.0, 130.0, 40.0),
-            "condenser_pressure_bar": MetricEnvelope("bar", 14.5, 11.5, 17.5, 22.0, 8.0),
+    "PUMP-001": AssetSpec(
+        machine_id="PUMP-001",
+        machine_type="centrifugal pump",
+        sensors={
+            "temperature": SensorThresholds(
+                unit="C",
+                nominal=48.0,
+                normal_band=2.4,
+                warning_threshold=63.0,
+                critical_threshold=78.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=180.0,
+            ),
+            "vibration": SensorThresholds(
+                unit="mm/s",
+                nominal=1.9,
+                normal_band=0.30,
+                warning_threshold=4.2,
+                critical_threshold=7.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=40.0,
+            ),
+            "pressure": SensorThresholds(
+                unit="bar",
+                nominal=28.0,
+                normal_band=1.2,
+                warning_threshold=20.0,
+                critical_threshold=14.0,
+                higher_is_worse=False,
+                min_physical=0.0,
+                max_physical=100.0,
+            ),
+            "rpm": SensorThresholds(
+                unit="rpm",
+                nominal=2950.0,
+                normal_band=60.0,
+                warning_threshold=3450.0,
+                critical_threshold=3900.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=10000.0,
+            ),
+            "motor_current": SensorThresholds(
+                unit="A",
+                nominal=42.0,
+                normal_band=2.0,
+                warning_threshold=56.0,
+                critical_threshold=70.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=250.0,
+            ),
+        },
+    ),
+    "MOTOR-001": AssetSpec(
+        machine_id="MOTOR-001",
+        machine_type="induction motor",
+        sensors={
+            "temperature": SensorThresholds(
+                unit="C",
+                nominal=55.0,
+                normal_band=2.8,
+                warning_threshold=72.0,
+                critical_threshold=90.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=220.0,
+            ),
+            "vibration": SensorThresholds(
+                unit="mm/s",
+                nominal=1.7,
+                normal_band=0.28,
+                warning_threshold=3.8,
+                critical_threshold=6.4,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=40.0,
+            ),
+            "pressure": SensorThresholds(
+                unit="bar",
+                nominal=4.5,
+                normal_band=0.25,
+                warning_threshold=3.3,
+                critical_threshold=2.2,
+                higher_is_worse=False,
+                min_physical=0.0,
+                max_physical=20.0,
+            ),
+            "rpm": SensorThresholds(
+                unit="rpm",
+                nominal=1480.0,
+                normal_band=30.0,
+                warning_threshold=1740.0,
+                critical_threshold=1980.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=6000.0,
+            ),
+            "motor_current": SensorThresholds(
+                unit="A",
+                nominal=50.0,
+                normal_band=2.5,
+                warning_threshold=68.0,
+                critical_threshold=86.0,
+                higher_is_worse=True,
+                min_physical=0.0,
+                max_physical=250.0,
+            ),
         },
     ),
 }
