@@ -45,7 +45,7 @@ SCENARIOS: dict[ScenarioMode, ScenarioSpec] = {
     ScenarioMode.HIGH_VIBRATION: ScenarioSpec(
         mode=ScenarioMode.HIGH_VIBRATION,
         ramp_ticks=20,
-        primary_final_multiple=3.20,
+        primary_final_multiple=4.20,
         secondary_sensor=None,
         secondary_final_multiple=1.0,
     ),
@@ -68,6 +68,6 @@ SCENARIOS: dict[ScenarioMode, ScenarioSpec] = {
         ramp_ticks=20,
         primary_final_multiple=1.75,
         secondary_sensor="vibration",
-        secondary_final_multiple=3.20,
+        secondary_final_multiple=4.20,
     ),
 }

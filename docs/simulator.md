@@ -38,7 +38,7 @@ Fault ramps begin at `scenario_start_tick` and reach full ramp over `ramp_ticks 
 
 - `NORMAL`: Affected sensors: none. Ramp shape: none over ticks. Final multiple of nominal: `1.0x` across all sensors.
 - `OVERHEATING`: Affected sensors: `temperature` (primary) and `motor_current` (secondary). Ramp shape: `temperature` ramps quadratically (`p^2`) over ticks while `motor_current` rises linearly (`p`). Final multiple of nominal: `temperature = 1.75x`, `motor_current = 1.12x` (other sensors `1.0x`).
-- `HIGH_VIBRATION`: Affected sensors: `vibration`. Ramp shape: linear (`p`) over ticks. Final multiple of nominal: `vibration = 3.20x` (other sensors `1.0x`).
+- `HIGH_VIBRATION`: Affected sensors: `vibration`. Ramp shape: linear (`p`) over ticks. Final multiple of nominal: `vibration = 4.20x` (other sensors `1.0x`).
 - `LOW_PRESSURE`: Affected sensors: `pressure`. Ramp shape: quadratic drop (`1 - (1 - 0.35) * p^2`) over ticks. Final multiple of nominal: `pressure = 0.35x` (other sensors `1.0x`).
 - `MOTOR_OVERCURRENT`: Affected sensors: `motor_current` (primary) and `rpm` (secondary). Ramp shape: `motor_current` ramps linearly (`p`) and `rpm` dips linearly (`p`) over ticks. Final multiple of nominal: `motor_current = 1.80x`, `rpm = 0.94x` (other sensors `1.0x`).
-- `COMBINED_OVERHEATING_VIBRATION`: Affected sensors: `temperature` and `vibration` only. Ramp shape: `temperature` ramps quadratically (`p^2`) and `vibration` ramps linearly (`p`) over ticks. Final multiple of nominal: `temperature = 1.75x`, `vibration = 3.20x` (other sensors `1.0x`).
+- `COMBINED_OVERHEATING_VIBRATION`: Affected sensors: `temperature` and `vibration` only. Ramp shape: `temperature` ramps quadratically (`p^2`) and `vibration` ramps linearly (`p`) over ticks. Final multiple of nominal: `temperature = 1.75x`, `vibration = 4.20x` (other sensors `1.0x`).
