@@ -1,4 +1,4 @@
-﻿"""Pure database simulation runner: ticks all machines, persists readings, prunes history, and manages alerts."""
+"""Pure database simulation runner: ticks all machines, persists readings, prunes history, and manages alerts."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -38,6 +38,7 @@ def _active_threshold_for_status(sensor: str, machine_id: str, status: SensorHea
 def _prune_machine_history(db: Session, machine_id: str, keep_newest: int) -> None:
     if keep_newest < 1:
         keep_newest = 1
+    db.flush()
     ids_to_keep = list(
         db.execute(
             select(TelemetryReading.id)
@@ -51,7 +52,6 @@ def _prune_machine_history(db: Session, machine_id: str, keep_newest: int) -> No
     if not ids_to_keep:
         return
     db.execute(
-        db.flush()
         delete(TelemetryReading).where(
             TelemetryReading.machine_id == machine_id,
             TelemetryReading.id.notin_(ids_to_keep),
@@ -207,4 +207,3 @@ def advance(
 
     counters["global_tick"] = state.global_tick
     return counters
-
