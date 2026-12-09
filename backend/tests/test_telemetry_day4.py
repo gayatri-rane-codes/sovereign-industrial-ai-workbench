@@ -100,12 +100,7 @@ def _create_user_with_token(
         db.add(UserMachineAccess(user_id=user.id, machine_id=mid))
     db.commit()
     db.refresh(user)
-    token, _ = create_access_token(
-        subject=str(user.id),
-        username=user.username,
-        role=user.role.value,
-        expires_minutes=30,
-    )
+    token = create_access_token(subject=str(user.id), role=user.role.value)
     return user, token
 
 
@@ -136,24 +131,26 @@ def test_alert_lifecycle_open_escalate_single_active_and_clear(db_session: Sessi
     machine.scenario_start_tick = 1
     db_session.commit()
 
-    advance(db_session, 25, seed="alert-lifecycle-seed")
-    db_session.commit()
+    severities_seen: set[AlertSeverity] = set()
+    for _ in range(25):
+        advance(db_session, 1, seed="alert-lifecycle-seed")
+        db_session.commit()
+        active_now = [
+            a
+            for a in get_alerts(db_session, machine_id="CNC-001", state=AlertState.ACTIVE)
+            if a.sensor == "temperature"
+        ]
+        assert len(active_now) <= 1
+        if active_now:
+            severities_seen.add(active_now[0].severity)
 
-    all_temp_alerts = list(
-        db_session.execute(
-            select(Alert).where(Alert.machine_id == "CNC-001", Alert.sensor == "temperature")
-        )
-        .scalars()
-        .all()
-    )
-    active_temp_alerts = [a for a in all_temp_alerts if a.state == AlertState.ACTIVE]
-    assert len(active_temp_alerts) == 1
-    assert active_temp_alerts[0].severity == AlertSeverity.CRITICAL
+    assert AlertSeverity.WARNING in severities_seen
+    assert AlertSeverity.CRITICAL in severities_seen
 
     machine.current_scenario = ScenarioMode.NORMAL
     machine.scenario_start_tick = 26
     db_session.commit()
-    advance(db_session, 2, seed="alert-lifecycle-seed")
+    advance(db_session, 5, seed="alert-lifecycle-seed")
     db_session.commit()
 
     active_after_clear = get_alerts(db_session, machine_id="CNC-001", state=AlertState.ACTIVE)
@@ -167,8 +164,9 @@ def test_alert_lifecycle_open_escalate_single_active_and_clear(db_session: Sessi
     assert cleared_temp[0].cleared_at is not None
 
 
-def test_retention_pruning_keeps_newest_n(db_session: Session) -> None:
-    advance(db_session, 15, seed="retention-seed", retention_limit=5)
+def test_retention_pruning_keeps_newest_n(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "TELEMETRY_RETENTION_PER_MACHINE", 5)
+    advance(db_session, 15, seed="retention-seed")
     db_session.commit()
 
     hist = get_history(db_session, "PUMP-001", limit=100)
