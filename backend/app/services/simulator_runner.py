@@ -51,10 +51,7 @@ def _prune_machine_history(db: Session, machine_id: str, keep_newest: int) -> No
     if not ids_to_keep:
         return
     db.execute(
-        delete(TelemetryReading).where(
-            TelemetryReading.machine_id == machine_id,
-            TelemetryReading.id.notin_(ids_to_keep),
-        )
+        db.flush()`r`n        delete(TelemetryReading).where(TelemetryReading.machine_id == machine_id, TelemetryReading.id.notin_(ids_to_keep))
     )
 
 
@@ -206,3 +203,4 @@ def advance(
 
     counters["global_tick"] = state.global_tick
     return counters
+
