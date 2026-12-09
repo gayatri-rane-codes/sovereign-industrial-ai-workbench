@@ -1,6 +1,6 @@
-﻿import uuid
-from collections.abc import Callable
+﻿from collections.abc import Callable
 from typing import Annotated
+import uuid
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.models.identity import AuditEventType, User, UserRole
+from app.models.telemetry import Machine, UserMachineAccess
 from app.services.audit import append_audit_log
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -89,5 +90,65 @@ def require_role(*allowed_roles: UserRole) -> Callable[[Request, User, Session],
                 detail="Insufficient permissions",
             )
         return current_user
+
+    return _dependency
+
+
+def get_accessible_machine_ids(db: Session, user: User) -> list[str]:
+    if user.role == UserRole.ADMIN:
+        rows = db.execute(select(Machine.machine_id).order_by(Machine.machine_id.asc())).scalars().all()
+        return list(rows)
+
+    stmt = (
+        select(UserMachineAccess.machine_id)
+        .where(UserMachineAccess.user_id == user.id)
+        .order_by(UserMachineAccess.machine_id.asc())
+    )
+    return list(db.execute(stmt).scalars().all())
+
+
+def require_machine_access(machine_id: str) -> Callable[[Request, User, Session], Machine]:
+    def _dependency(
+        request: Request,
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db)],
+    ) -> Machine:
+        machine = db.execute(select(Machine).where(Machine.machine_id == machine_id)).scalar_one_or_none()
+        if machine is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Machine {machine_id!r} not found",
+            )
+
+        if current_user.role == UserRole.ADMIN:
+            return machine
+
+        assigned = db.execute(
+            select(UserMachineAccess.id).where(
+                UserMachineAccess.user_id == current_user.id,
+                UserMachineAccess.machine_id == machine_id,
+            )
+        ).scalar_one_or_none()
+        if assigned is None:
+            append_audit_log(
+                db,
+                AuditEventType.ACCESS_DENIED,
+                user_id=current_user.id,
+                username=current_user.username,
+                role=current_user.role.value,
+                resource=str(request.url.path),
+                details={
+                    "method": request.method,
+                    "machine_id": machine_id,
+                },
+                client_ip=get_client_ip(request),
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"No access to machine {machine_id!r}",
+            )
+
+        return machine
 
     return _dependency

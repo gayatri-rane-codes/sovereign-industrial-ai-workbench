@@ -14,14 +14,34 @@ Monorepo foundation for the Sovereign Industrial AI Workbench with a FastAPI bac
 ## Run and Test Commands
 
 - Start database: `docker compose -f infra\docker-compose.yml up -d`
-- Run tests: `$env:PYTHONPATH="backend"; .\.venv\Scripts\pytest.exe -v backend\tests`
-- Run API: `$env:PYTHONPATH="backend"; .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000`
+- Run migrations: `Set-Location backend; .\.venv\Scripts\alembic.exe upgrade head`
+- Seed users and machine access: `Set-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-users`
+- Run tests: `Set-Location backend; .\.venv\Scripts\pytest.exe -v`
+- Run API: `Set-Location backend; .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000`
+
+## Seeded Users and Machine Access
+
+`python -m app.cli seed-users` seeds `ADMIN`, `ENGINEER`, and `VIEWER` accounts and assigns machines:
+- `ADMIN`: Full access to all 5 assets (`CNC-001`, `CNC-002`, `PRESS-001`, `PUMP-001`, `MOTOR-001`).
+- `ENGINEER`: Assigned all 5 assets (`CNC-001`, `CNC-002`, `PRESS-001`, `PUMP-001`, `MOTOR-001`).
+- `VIEWER`: Assigned `CNC-001` and `PUMP-001` only.
+
+## PowerShell API Examples (`Invoke-RestMethod`)
+
+```powershell
+$base = "[http://127.0.0.1:8000/api/v1](http://127.0.0.1:8000/api/v1)"
+$login = Invoke-RestMethod -Method Post -Uri "$base/auth/login" -ContentType "application/json" -Body '{"username":"engineer","password":"<your-password>"}'
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+
+Invoke-RestMethod -Method Post -Uri "$base/simulator/tick" -Headers $headers -ContentType "application/json" -Body '{"n":5}'
+Invoke-RestMethod -Method Get -Uri "$base/machines" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/machines/CNC-001/telemetry/latest" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/machines/CNC-001/telemetry/history?from_tick=1&to_tick=5&limit=200" -Headers $headers
+Invoke-RestMethod -Method Get -Uri "$base/alerts?state=ACTIVE" -Headers $headers
+```
 
 ## Authentication and Audit
 
-The backend provides local identity management, role-based access control, and an append-only SHA-256 hash-chained audit log under /api/v1:
-
-- **Authentication**: Passwords use rgon2-cffi with a minimum length of 12 characters. Login (/api/v1/auth/login) enforces per-username and per-IP rate limiting and issues HS256 JWT access tokens containing sub, ole, exp, and jti. Current user profile lookup is available at GET /api/v1/auth/me.
-- **RBAC**: Roles follow ADMIN > ENGINEER > VIEWER enforced via equire_role(*roles). Unauthorized role access returns HTTP 403 and records an ACCESS_DENIED audit entry.
-- **User Administration**: POST /api/v1/users, GET /api/v1/users, and PATCH /api/v1/users/{id} allow ADMIN users to provision users and update ole or is_active status. Initial users are seeded from environment variables via python -m app.cli seed-users.
-- **Immutable Audit Log**: Every entry in udit_logs computes entry_hash as SHA-256 over prev_hash and canonical event fields without storing passwords or tokens. Application code is append-only, PostgreSQL blocks UPDATE and DELETE via 	rg_audit_logs_no_update_delete, and GET /api/v1/audit and GET /api/v1/audit/verify expose filtered log queries and chain verification to ADMIN callers.
+- **Authentication**: Passwords use `argon2-cffi` with a minimum length of 12 characters. Login (`/api/v1/auth/login`) enforces per-username and per-IP rate limiting and issues HS256 JWT access tokens. Current user profile lookup is available at `GET /api/v1/auth/me`.
+- **RBAC**: Roles follow `ADMIN > ENGINEER > VIEWER` enforced via `require_role(*roles)` and machine access via `require_machine_access(machine_id)`. Unauthorized access returns HTTP `403` and records an `ACCESS_DENIED` audit entry.
+- **Immutable Audit Log**: Every entry in `audit_logs` computes `entry_hash` as SHA-256 over `prev_hash` and canonical event fields. PostgreSQL blocks `UPDATE` and `DELETE` via `trg_audit_logs_no_update_delete`.

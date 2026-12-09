@@ -1,4 +1,4 @@
-from functools import lru_cache
+﻿from functools import lru_cache
 from pathlib import Path
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     MAX_ITERATIONS: int = 5
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 300
+    TELEMETRY_RETENTION_PER_MACHINE: int = 5000
+    SIMULATOR_AUTORUN: bool = False
+    SIMULATOR_AUTORUN_INTERVAL_SECONDS: float = 5.0
+    SIMULATOR_SEED: str = "workbench-sim-v1"
 
     @model_validator(mode="after")
     def validate_jwt_secret_length(self) -> "Settings":

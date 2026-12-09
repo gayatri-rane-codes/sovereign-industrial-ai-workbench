@@ -7,7 +7,38 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.identity import AuditEventType, User, UserRole
+from app.models.telemetry import Machine, UserMachineAccess
 from app.services.audit import append_audit_log
+
+ENGINEER_DEFAULT_MACHINES: tuple[str, ...] = (
+    "CNC-001",
+    "CNC-002",
+    "PRESS-001",
+    "PUMP-001",
+    "MOTOR-001",
+)
+VIEWER_DEFAULT_MACHINES: tuple[str, ...] = (
+    "CNC-001",
+    "PUMP-001",
+)
+
+
+def _sync_machine_access(db, user: User, machine_ids: tuple[str, ...]) -> None:
+    existing_machines = set(
+        db.execute(select(Machine.machine_id).where(Machine.machine_id.in_(machine_ids))).scalars().all()
+    )
+    missing = sorted(set(machine_ids) - existing_machines)
+    if missing:
+        raise ValueError(f"Cannot assign unknown machines to {user.username}: {missing}")
+
+    existing_links = set(
+        db.execute(
+            select(UserMachineAccess.machine_id).where(UserMachineAccess.user_id == user.id)
+        ).scalars().all()
+    )
+    for mid in machine_ids:
+        if mid not in existing_links:
+            db.add(UserMachineAccess(user_id=user.id, machine_id=mid))
 
 
 def _seed_one_user(
@@ -19,6 +50,7 @@ def _seed_one_user(
     default_username: str,
     default_full_name: str,
     role: UserRole,
+    assigned_machines: tuple[str, ...] = (),
 ) -> None:
     username = os.getenv(username_env, default_username).strip()
     password = os.getenv(password_env, "")
@@ -39,6 +71,7 @@ def _seed_one_user(
         )
         db.add(user)
         db.flush()
+        _sync_machine_access(db, user, assigned_machines)
         append_audit_log(
             db,
             AuditEventType.USER_CREATED,
@@ -46,13 +79,14 @@ def _seed_one_user(
             username=user.username,
             role=user.role.value,
             resource="cli:seed-users",
-            details={"seeded": True, "role": role.value},
+            details={"seeded": True, "role": role.value, "machines": list(assigned_machines)},
         )
     else:
         existing.full_name = full_name
         existing.role = role
         existing.password_hash = pw_hash
         existing.is_active = True
+        _sync_machine_access(db, existing, assigned_machines)
         append_audit_log(
             db,
             AuditEventType.USER_UPDATED,
@@ -60,7 +94,7 @@ def _seed_one_user(
             username=existing.username,
             role=existing.role.value,
             resource="cli:seed-users",
-            details={"seeded": True, "role": role.value},
+            details={"seeded": True, "role": role.value, "machines": list(assigned_machines)},
         )
 
 
@@ -75,6 +109,7 @@ def seed_users() -> int:
             default_username="admin",
             default_full_name="System Administrator",
             role=UserRole.ADMIN,
+            assigned_machines=(),
         )
         _seed_one_user(
             db,
@@ -84,6 +119,7 @@ def seed_users() -> int:
             default_username="engineer",
             default_full_name="Control Engineer",
             role=UserRole.ENGINEER,
+            assigned_machines=ENGINEER_DEFAULT_MACHINES,
         )
         _seed_one_user(
             db,
@@ -93,6 +129,7 @@ def seed_users() -> int:
             default_username="viewer",
             default_full_name="Read Viewer",
             role=UserRole.VIEWER,
+            assigned_machines=VIEWER_DEFAULT_MACHINES,
         )
         db.commit()
         return 0
