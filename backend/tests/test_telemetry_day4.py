@@ -166,7 +166,7 @@ def test_alert_lifecycle_open_escalate_single_active_and_clear(db_session: Sessi
 
 def test_retention_pruning_keeps_newest_n(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "TELEMETRY_RETENTION_PER_MACHINE", 5)
-    advance(db_session, 15, seed="retention-seed")
+    advance(db_session, 15, seed="retention-seed", retention_limit=5)
     db_session.commit()
 
     hist = get_history(db_session, "PUMP-001", limit=100)
