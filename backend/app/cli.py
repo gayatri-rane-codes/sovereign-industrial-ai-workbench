@@ -1,4 +1,5 @@
 ﻿import argparse
+from datetime import date
 import os
 import sys
 
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.identity import AuditEventType, User, UserRole
-from app.models.telemetry import Machine, UserMachineAccess
+from app.models.telemetry import Machine, MaintenanceHistory, MaintenanceWorkType, UserMachineAccess
 from app.services.audit import append_audit_log
 
 ENGINEER_DEFAULT_MACHINES: tuple[str, ...] = (
@@ -131,6 +132,7 @@ def seed_users() -> int:
             role=UserRole.VIEWER,
             assigned_machines=VIEWER_DEFAULT_MACHINES,
         )
+        seed_maintenance_in_session(db)
         db.commit()
         return 0
     except Exception as exc:
@@ -145,11 +147,93 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("seed-users", help="Seed initial ADMIN, ENGINEER, and VIEWER users from env vars")
+    subparsers.add_parser("seed-maintenance", help="Seed deterministic maintenance history per machine")
     args = parser.parse_args(argv)
     if args.command == "seed-users":
         return seed_users()
+    if args.command == "seed-maintenance":
+        return seed_maintenance()
     return 1
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+MAINTENANCE_SEED_RECORDS: dict[str, list[tuple[date, MaintenanceWorkType, str, str, str]]] = {
+    "CNC-001": [
+        (date(2026, 8, 12), MaintenanceWorkType.INSPECTION, "R. Kulkarni", "Spindle runout and drawbar check on CNC-001", "None"),
+        (date(2026, 9, 18), MaintenanceWorkType.LUBRICATION, "R. Kulkarni", "Way lube reservoir check and guide inspection", "Way oil filter element"),
+        (date(2026, 10, 22), MaintenanceWorkType.CALIBRATION, "S. Deshmukh", "Spindle thermal offset and rotary zero check", "None"),
+        (date(2026, 11, 29), MaintenanceWorkType.REPLACEMENT, "S. Deshmukh", "Coolant pump seal kit replacement", "Mechanical shaft seal kit"),
+    ],
+    "CNC-002": [
+        (date(2026, 8, 15), MaintenanceWorkType.INSPECTION, "A. Joshi", "Tool changer index and backlash check", "None"),
+        (date(2026, 9, 25), MaintenanceWorkType.REPAIR, "A. Joshi", "Axis limit switch bracket repair", "Limit switch mounting bracket"),
+        (date(2026, 10, 28), MaintenanceWorkType.LUBRICATION, "R. Kulkarni", "Ballscrew grease service and air line drain", "NLGI Grade 2 grease cartridge"),
+        (date(2026, 11, 30), MaintenanceWorkType.CALIBRATION, "S. Deshmukh", "Probing cycle repeatability check", "None"),
+    ],
+    "PRESS-001": [
+        (date(2026, 8, 10), MaintenanceWorkType.INSPECTION, "M. Pawar", "Hydraulic power unit gauge and accumulator check", "None"),
+        (date(2026, 9, 14), MaintenanceWorkType.REPLACEMENT, "M. Pawar", "Return-line hydraulic filter and seals replaced", "10-micron hydraulic filter, Viton O-rings"),
+        (date(2026, 10, 19), MaintenanceWorkType.LUBRICATION, "A. Joshi", "Ram guide gibs and tie-rod lubrication", "High-load EP grease"),
+        (date(2026, 11, 24), MaintenanceWorkType.CALIBRATION, "M. Pawar", "Stroke tonnage transducer and valve calibration", "None"),
+        (date(2026, 12, 3), MaintenanceWorkType.REPAIR, "S. Deshmukh", "Hydraulic relief manifold weep repair", "Copper crush washer set"),
+    ],
+    "PUMP-001": [
+        (date(2026, 8, 18), MaintenanceWorkType.INSPECTION, "K. Nair", "Impeller clearance and suction strainer check", "None"),
+        (date(2026, 9, 20), MaintenanceWorkType.REPLACEMENT, "K. Nair", "Pump coupling spider and gland packing replaced", "Coupling spider insert, braided gland packing"),
+        (date(2026, 10, 25), MaintenanceWorkType.LUBRICATION, "R. Kulkarni", "Bearing housing oil check and breather swap", "Air breather cap"),
+        (date(2026, 11, 27), MaintenanceWorkType.CALIBRATION, "K. Nair", "Discharge pressure transmitter span check", "None"),
+    ],
+    "MOTOR-001": [
+        (date(2026, 8, 20), MaintenanceWorkType.INSPECTION, "D. Shinde", "Stator winding insulation and cooling fan check", "None"),
+        (date(2026, 9, 22), MaintenanceWorkType.LUBRICATION, "D. Shinde", "Drive-end and non-drive-end bearing regreasing", "Polyurea bearing grease"),
+        (date(2026, 10, 29), MaintenanceWorkType.CALIBRATION, "K. Nair", "Current transformer and VFD overload check", "None"),
+        (date(2026, 11, 25), MaintenanceWorkType.REPLACEMENT, "D. Shinde", "Enclosure intake dust filter mat replaced", "Intake filter media pad"),
+        (date(2026, 12, 4), MaintenanceWorkType.REPAIR, "A. Joshi", "Terminal box busbar lugs re-torqued", "Lock washers"),
+    ],
+}
+
+
+def seed_maintenance_in_session(db) -> int:
+    inserted = 0
+    for machine_id, records in MAINTENANCE_SEED_RECORDS.items():
+        if db.execute(select(Machine.machine_id).where(Machine.machine_id == machine_id)).scalar_one_or_none() is None:
+            continue
+        for performed_on, work_type, technician, description, parts_replaced in records:
+            existing = db.execute(
+                select(MaintenanceHistory.id).where(
+                    MaintenanceHistory.machine_id == machine_id,
+                    MaintenanceHistory.performed_on == performed_on,
+                    MaintenanceHistory.work_type == work_type,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                db.add(
+                    MaintenanceHistory(
+                        machine_id=machine_id,
+                        performed_on=performed_on,
+                        work_type=work_type,
+                        technician=technician,
+                        description=description,
+                        parts_replaced=parts_replaced,
+                    )
+                )
+                inserted += 1
+    return inserted
+
+
+def seed_maintenance() -> int:
+    db = SessionLocal()
+    try:
+        seed_maintenance_in_session(db)
+        seed_maintenance_in_session(db)
+        db.commit()
+        return 0
+    except Exception as exc:
+        db.rollback()
+        print(f"seed-maintenance failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()

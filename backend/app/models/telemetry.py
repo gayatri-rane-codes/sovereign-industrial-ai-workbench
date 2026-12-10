@@ -1,6 +1,6 @@
 ﻿"""SQLAlchemy 2.x ORM models for machines, simulator state, telemetry, alerts, and machine access."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import enum
 import uuid
 
@@ -150,3 +150,94 @@ class UserMachineAccess(Base):
         ForeignKey("machines.machine_id", ondelete="CASCADE"),
         nullable=False,
     )
+
+
+class MachineEventType(str, enum.Enum):
+    SCENARIO_INJECTED = "SCENARIO_INJECTED"
+    SCENARIO_CLEARED = "SCENARIO_CLEARED"
+    ALERT_OPENED = "ALERT_OPENED"
+    ALERT_ESCALATED = "ALERT_ESCALATED"
+    ALERT_CLEARED = "ALERT_CLEARED"
+
+
+class ErrorLogLevel(str, enum.Enum):
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+
+
+class MaintenanceWorkType(str, enum.Enum):
+    INSPECTION = "INSPECTION"
+    REPLACEMENT = "REPLACEMENT"
+    LUBRICATION = "LUBRICATION"
+    CALIBRATION = "CALIBRATION"
+    REPAIR = "REPAIR"
+
+
+class MachineEvent(Base):
+    __tablename__ = "machine_events"
+    __table_args__ = (
+        Index("ix_machine_events_machine_tick_desc", "machine_id", "tick"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    machine_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("machines.machine_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    tick: Mapped[int] = mapped_column(Integer, nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    event_type: Mapped[MachineEventType] = mapped_column(
+        Enum(MachineEventType, name="machine_event_type", create_type=False),
+        nullable=False,
+    )
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    actor: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
+class ErrorLog(Base):
+    __tablename__ = "error_logs"
+    __table_args__ = (
+        Index("ix_error_logs_machine_tick_desc", "machine_id", "tick"),
+        Index("ix_error_logs_machine_level", "machine_id", "level"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    machine_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("machines.machine_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    tick: Mapped[int] = mapped_column(Integer, nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    level: Mapped[ErrorLogLevel] = mapped_column(
+        Enum(ErrorLogLevel, name="error_log_level", create_type=False),
+        nullable=False,
+    )
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class MaintenanceHistory(Base):
+    __tablename__ = "maintenance_history"
+    __table_args__ = (
+        UniqueConstraint("machine_id", "performed_on", "work_type", name="uq_maintenance_history_machine_date_type"),
+        Index("ix_maintenance_history_machine_date", "machine_id", "performed_on"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    machine_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("machines.machine_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    performed_on: Mapped[date] = mapped_column(nullable=False)
+    work_type: Mapped[MaintenanceWorkType] = mapped_column(
+        Enum(MaintenanceWorkType, name="maintenance_work_type", create_type=False),
+        nullable=False,
+    )
+    technician: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    parts_replaced: Mapped[str] = mapped_column(Text, nullable=False)
