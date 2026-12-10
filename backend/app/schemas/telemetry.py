@@ -111,3 +111,23 @@ class MachineHealthResponse(BaseModel):
     latest_tick: int | None
     active_alert_count: int
     factors: list[str]
+
+
+class SimulatorStateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int = 1
+    global_tick: int = 0
+
+
+class SimulatorTickRequest(BaseModel):
+    n: int = 1
+    seed: str | None = None
+
+
+class SimulatorTickResponse(BaseModel):
+    advanced_ticks: int
+    global_tick: int
+    readings_persisted: int
+    opened: int = 0
+    escalated: int = 0
+    cleared: int = 0
