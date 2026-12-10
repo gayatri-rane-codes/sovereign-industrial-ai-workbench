@@ -1,40 +1,27 @@
-﻿"""Pydantic v2 schemas for machines, telemetry readings, alerts, and simulator state."""
+"""Pydantic schemas for telemetry, alerts, fault injection, events, error logs, maintenance, and health."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
+from app.models.telemetry import AlertSeverity, AlertState, ErrorLogLevel, MachineEventType, MaintenanceWorkType
 from app.simulator.scenarios import ScenarioMode
 from app.simulator.status import SensorHealthStatus
 
 
-class MachineSummary(BaseModel):
-    """Machine metadata paired with current health status."""
-
+class MachineItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     machine_id: str
     display_name: str
     machine_type: str
     department: str
     current_scenario: ScenarioMode
     scenario_start_tick: int
-    current_status: SensorHealthStatus
-
-
-class MachineDetail(MachineSummary):
-    """Detailed machine record including creation timestamp and latest reading."""
-
     created_at: datetime
-    latest_tick: int | None = None
-    latest_timestamp: datetime | None = None
 
 
 class TelemetryReadingItem(BaseModel):
-    """Persisted telemetry reading for a machine at a tick."""
-
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     machine_id: str
     tick: int
@@ -45,12 +32,10 @@ class TelemetryReadingItem(BaseModel):
     rpm: float
     motor_current: float
     overall_status: SensorHealthStatus
-    sensor_statuses: dict[str, SensorHealthStatus]
+    sensor_statuses: dict[str, str]
 
 
 class TelemetryHistoryResponse(BaseModel):
-    """Ordered history series for a single machine."""
-
     machine_id: str
     from_tick: int | None
     to_tick: int | None
@@ -60,15 +45,12 @@ class TelemetryHistoryResponse(BaseModel):
 
 
 class AlertItem(BaseModel):
-    """Persisted alert record for a machine sensor."""
-
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     machine_id: str
     sensor: str
-    severity: str
-    state: str
+    severity: AlertSeverity
+    state: AlertState
     opened_tick: int
     opened_at: datetime
     cleared_at: datetime | None
@@ -76,25 +58,56 @@ class AlertItem(BaseModel):
     threshold: float
 
 
-class SimulatorTickRequest(BaseModel):
-    """Request to advance simulation ticks."""
-
-    n: int = Field(default=1, ge=1, le=100)
+class ScenarioInjectRequest(BaseModel):
+    scenario: ScenarioMode
 
 
-class SimulatorStateResponse(BaseModel):
-    """Current simulator global tick and autorun status."""
+class ScenarioActionResponse(BaseModel):
+    machine_id: str
+    current_scenario: ScenarioMode
+    scenario_start_tick: int
+    event_id: int
+    event_type: MachineEventType
 
-    global_tick: int
-    autorun_enabled: bool
+
+class MachineEventItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    machine_id: str
+    tick: int
+    timestamp: datetime
+    event_type: MachineEventType
+    details: dict
+    actor: str
 
 
-class SimulatorTickResponse(BaseModel):
-    """Result after advancing simulation ticks."""
+class ErrorLogItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    machine_id: str
+    tick: int
+    timestamp: datetime
+    level: ErrorLogLevel
+    code: str
+    message: str
+    source: str
 
-    advanced_ticks: int
-    global_tick: int
-    readings_persisted: int
-    alerts_opened: int
-    alerts_escalated: int
-    alerts_cleared: int
+
+class MaintenanceHistoryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    machine_id: str
+    performed_on: date
+    work_type: MaintenanceWorkType
+    technician: str
+    description: str
+    parts_replaced: str
+
+
+class MachineHealthResponse(BaseModel):
+    machine_id: str
+    health_score: int
+    health_status: str
+    latest_tick: int | None
+    active_alert_count: int
+    factors: list[str]

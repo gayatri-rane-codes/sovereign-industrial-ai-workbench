@@ -1,4 +1,4 @@
-"""Pure database simulation runner: ticks all machines, persists readings, prunes history, and manages alerts."""
+"""Pure database simulation runner: ticks all machines, persists readings, prunes history, and manages alerts/events/logs."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -10,12 +10,24 @@ from app.models.telemetry import (
     Alert,
     AlertSeverity,
     AlertState,
+    ErrorLog,
+    ErrorLogLevel,
     Machine,
+    MachineEvent,
+    MachineEventType,
     SimulatorState,
     TelemetryReading,
 )
 from app.simulator import ASSETS, SENSORS, generate_reading
 from app.simulator.status import SensorHealthStatus, classify_reading_status
+
+SENSOR_ERROR_SPEC: dict[str, tuple[str, str]] = {
+    "temperature": ("E-TEMP-HIGH", "controller"),
+    "vibration": ("E-VIB-HIGH", "drive"),
+    "pressure": ("E-PRESS-DEV", "hydraulics"),
+    "rpm": ("E-RPM-DEV", "drive"),
+    "motor_current": ("E-CURR-HIGH", "drive"),
+}
 
 
 def _severity_from_status(status: SensorHealthStatus) -> AlertSeverity | None:
@@ -30,9 +42,68 @@ def _active_threshold_for_status(sensor: str, machine_id: str, status: SensorHea
     thresholds = ASSETS[machine_id].sensors[sensor]
     if status == SensorHealthStatus.CRITICAL:
         return thresholds.critical_threshold
-    if status == SensorHealthStatus.WARNING:
-        return thresholds.warning_threshold
     return thresholds.warning_threshold
+
+
+def _has_event_at_tick(db: Session, machine_id: str, tick: int, event_type: MachineEventType, sensor: str) -> bool:
+    rows = db.execute(
+        select(MachineEvent).where(
+            MachineEvent.machine_id == machine_id,
+            MachineEvent.tick == tick,
+            MachineEvent.event_type == event_type,
+        )
+    ).scalars().all()
+    return any((r.details or {}).get("sensor") == sensor for r in rows)
+
+
+def _has_error_log_at_tick(db: Session, machine_id: str, tick: int, code: str, level: ErrorLogLevel) -> bool:
+    existing = db.execute(
+        select(ErrorLog.id).where(
+            ErrorLog.machine_id == machine_id,
+            ErrorLog.tick == tick,
+            ErrorLog.code == code,
+            ErrorLog.level == level,
+        )
+    ).scalar_one_or_none()
+    return existing is not None
+
+
+def _record_transition_artifacts(
+    db: Session,
+    machine_id: str,
+    tick: int,
+    timestamp: datetime,
+    sensor: str,
+    value: float,
+    threshold: float,
+    event_type: MachineEventType,
+    log_level: ErrorLogLevel,
+    message: str,
+) -> None:
+    code, source = SENSOR_ERROR_SPEC.get(sensor, ("E-SENSOR-WARN", "controller"))
+    if not _has_event_at_tick(db, machine_id, tick, event_type, sensor):
+        db.add(
+            MachineEvent(
+                machine_id=machine_id,
+                tick=tick,
+                timestamp=timestamp,
+                event_type=event_type,
+                details={"sensor": sensor, "value": value, "threshold": threshold},
+                actor="simulator",
+            )
+        )
+    if not _has_error_log_at_tick(db, machine_id, tick, code, log_level):
+        db.add(
+            ErrorLog(
+                machine_id=machine_id,
+                tick=tick,
+                timestamp=timestamp,
+                level=log_level,
+                code=code,
+                message=message,
+                source=source,
+            )
+        )
 
 
 def _prune_machine_history(db: Session, machine_id: str, keep_newest: int) -> None:
@@ -91,6 +162,18 @@ def _update_alerts_for_machine(
                 existing.state = AlertState.CLEARED
                 existing.cleared_at = timestamp
                 counters["cleared"] += 1
+                _record_transition_artifacts(
+                    db=db,
+                    machine_id=machine_id,
+                    tick=tick,
+                    timestamp=timestamp,
+                    sensor=sensor,
+                    value=value,
+                    threshold=existing.threshold,
+                    event_type=MachineEventType.ALERT_CLEARED,
+                    log_level=ErrorLogLevel.INFO,
+                    message=f"{sensor} returned to normal at {value:.2f} (threshold {existing.threshold:.2f})",
+                )
             continue
 
         threshold_val = _active_threshold_for_status(sensor, machine_id, status)
@@ -109,12 +192,38 @@ def _update_alerts_for_machine(
                 )
             )
             counters["opened"] += 1
+            log_lvl = ErrorLogLevel.ERROR if desired_sev == AlertSeverity.CRITICAL else ErrorLogLevel.WARNING
+            _record_transition_artifacts(
+                db=db,
+                machine_id=machine_id,
+                tick=tick,
+                timestamp=timestamp,
+                sensor=sensor,
+                value=value,
+                threshold=threshold_val,
+                event_type=MachineEventType.ALERT_OPENED,
+                log_level=log_lvl,
+                message=f"{sensor} opened {desired_sev.value} alert at {value:.2f} (threshold {threshold_val:.2f})",
+            )
         else:
             existing.peak_value = max(existing.peak_value, value)
             if desired_sev != existing.severity:
                 existing.severity = desired_sev
                 existing.threshold = threshold_val
                 counters["escalated"] += 1
+                log_lvl = ErrorLogLevel.ERROR if desired_sev == AlertSeverity.CRITICAL else ErrorLogLevel.WARNING
+                _record_transition_artifacts(
+                    db=db,
+                    machine_id=machine_id,
+                    tick=tick,
+                    timestamp=timestamp,
+                    sensor=sensor,
+                    value=value,
+                    threshold=threshold_val,
+                    event_type=MachineEventType.ALERT_ESCALATED,
+                    log_level=log_lvl,
+                    message=f"{sensor} escalated to {desired_sev.value} at {value:.2f} (threshold {threshold_val:.2f})",
+                )
 
 
 def advance(
@@ -124,7 +233,6 @@ def advance(
     seed: str | None = None,
     retention_limit: int | None = None,
 ) -> dict[str, int]:
-    """Advance the simulation clock by n_ticks and persist readings and alert transitions."""
     if not isinstance(n_ticks, int) or isinstance(n_ticks, bool) or n_ticks < 1:
         raise ValueError(f"n_ticks must be a positive integer, got {n_ticks!r}")
 
