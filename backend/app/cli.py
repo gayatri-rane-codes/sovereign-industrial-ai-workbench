@@ -177,12 +177,7 @@ def seed_maintenance() -> int:
     try:
         inserted = seed_maintenance_in_session(db)
         db.commit()
-        print(f"Seeded {inserted}
-
-
-def seed_maintenance_in_session(db) -> int:
-    inserted = 0
-    for machine_id, records in  maintenance records.")
+        print(f"Seeded {inserted} maintenance records.")
         return 0
     except Exception as exc:
         db.rollback()
