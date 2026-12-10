@@ -144,9 +144,7 @@ def seed_users() -> int:
 
 
 
-def seed_maintenance_in_session(db) -> int:
-    inserted = 0
-    for machine_id, records in MAINTENANCE_SEED_RECORDS.items():
+MAINTENANCE_SEED_RECORDS.items():
         if db.execute(select(Machine.machine_id).where(Machine.machine_id == machine_id)).scalar_one_or_none() is None:
             continue
         for performed_on, work_type, technician, description, parts_replaced in records:
@@ -177,7 +175,12 @@ def seed_maintenance() -> int:
     try:
         inserted = seed_maintenance_in_session(db)
         db.commit()
-        print(f"Seeded {inserted} maintenance records.")
+        print(f"Seeded {inserted}
+
+
+def seed_maintenance_in_session(db) -> int:
+    inserted = 0
+    for machine_id, records in  maintenance records.")
         return 0
     except Exception as exc:
         db.rollback()
