@@ -144,7 +144,9 @@ def seed_users() -> int:
 
 
 
-MAINTENANCE_SEED_RECORDS.items():
+def seed_maintenance_in_session(db) -> int:
+    inserted = 0
+    for machine_id, records in MAINTENANCE_SEED_RECORDS.items():
         if db.execute(select(Machine.machine_id).where(Machine.machine_id == machine_id)).scalar_one_or_none() is None:
             continue
         for performed_on, work_type, technician, description, parts_replaced in records:
