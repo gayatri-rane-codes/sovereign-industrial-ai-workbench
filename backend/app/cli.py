@@ -144,6 +144,34 @@ def seed_users() -> int:
 
 
 
+def seed_maintenance_in_session(db) -> int:
+    inserted = 0
+    for machine_id, records in MAINTENANCE_SEED_RECORDS.items():
+        if db.execute(select(Machine.machine_id).where(Machine.machine_id == machine_id)).scalar_one_or_none() is None:
+            continue
+        for performed_on, work_type, technician, description, parts_replaced in records:
+            existing = db.execute(
+                select(MaintenanceHistory.id).where(
+                    MaintenanceHistory.machine_id == machine_id,
+                    MaintenanceHistory.performed_on == performed_on,
+                    MaintenanceHistory.work_type == work_type,
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                db.add(
+                    MaintenanceHistory(
+                        machine_id=machine_id,
+                        performed_on=performed_on,
+                        work_type=work_type,
+                        technician=technician,
+                        description=description,
+                        parts_replaced=parts_replaced,
+                    )
+                )
+                inserted += 1
+    return inserted
+
+
 def seed_maintenance() -> int:
     db = SessionLocal()
     try:
