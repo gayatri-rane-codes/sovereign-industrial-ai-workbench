@@ -264,3 +264,67 @@ def test_machine_isolation_rbac_history_limit_and_unauthenticated(db_session: Se
     db_session.execute(delete(User).where(User.username.in_(["day4_viewer", "day4_engineer", "day4_admin"])))
     db_session.commit()
     assert os.environ.get("SIMULATOR_AUTORUN", "false").lower() != "true"
+
+
+def test_unique_machine_tick_and_full_unauthenticated_and_alert_isolation(db_session: Session) -> None:
+    db_session.add(
+        TelemetryReading(
+            machine_id="CNC-001",
+            tick=1,
+            timestamp=db_session.execute(select(Machine).where(Machine.machine_id == "CNC-001")).scalar_one().created_at,
+            temperature=50.0,
+            vibration=1.0,
+            pressure=100.0,
+            rpm=1500.0,
+            motor_current=10.0,
+            overall_status=SensorHealthStatus.NORMAL,
+            sensor_statuses={},
+        )
+    )
+    db_session.commit()
+    with pytest.raises(Exception):
+        db_session.add(
+            TelemetryReading(
+                machine_id="CNC-001",
+                tick=1,
+                timestamp=db_session.execute(select(Machine).where(Machine.machine_id == "CNC-001")).scalar_one().created_at,
+                temperature=51.0,
+                vibration=1.1,
+                pressure=101.0,
+                rpm=1510.0,
+                motor_current=10.5,
+                overall_status=SensorHealthStatus.NORMAL,
+                sensor_statuses={},
+            )
+        )
+        db_session.commit()
+    db_session.rollback()
+
+    motor = db_session.execute(select(Machine).where(Machine.machine_id == "MOTOR-001")).scalar_one()
+    motor.current_scenario = ScenarioMode.MOTOR_OVERCURRENT
+    motor.scenario_start_tick = 1
+    db_session.commit()
+    advance(db_session, 15, seed="day4-extra-seed")
+    db_session.commit()
+
+    _, viewer_token = _create_user_with_token(
+        db_session, "day4_extra_viewer", UserRole.VIEWER, machine_ids=["CNC-001", "PUMP-001"]
+    )
+    v_headers = {"Authorization": f"Bearer {viewer_token}"}
+
+    with TestClient(app) as client:
+        for unauth_path in (
+            "/api/v1/machines/CNC-001",
+            "/api/v1/alerts",
+        ):
+            assert client.get(unauth_path).status_code == 401
+
+        alerts_resp = client.get("/api/v1/alerts", headers=v_headers)
+        assert alerts_resp.status_code == 200
+        assert all(row["machine_id"] != "MOTOR-001" for row in alerts_resp.json())
+
+    db_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+    db_session.execute(delete(AuditLog).where(AuditLog.username == "day4_extra_viewer"))
+    db_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+    db_session.execute(delete(User).where(User.username == "day4_extra_viewer"))
+    db_session.commit()
