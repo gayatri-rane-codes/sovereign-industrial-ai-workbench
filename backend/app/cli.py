@@ -143,6 +143,22 @@ def seed_users() -> int:
         db.close()
 
 
+
+def seed_maintenance() -> int:
+    db = SessionLocal()
+    try:
+        inserted = seed_maintenance_in_session(db)
+        db.commit()
+        print(f"Seeded {inserted} maintenance records.")
+        return 0
+    except Exception as exc:
+        db.rollback()
+        print(f"seed-maintenance failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -224,16 +240,3 @@ def seed_maintenance_in_session(db) -> int:
     return inserted
 
 
-def seed_maintenance() -> int:
-    db = SessionLocal()
-    try:
-        seed_maintenance_in_session(db)
-        seed_maintenance_in_session(db)
-        db.commit()
-        return 0
-    except Exception as exc:
-        db.rollback()
-        print(f"seed-maintenance failed: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        db.close()
