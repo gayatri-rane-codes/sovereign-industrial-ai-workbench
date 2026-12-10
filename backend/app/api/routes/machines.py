@@ -116,7 +116,7 @@ def post_machine_scenario(machine_id: str, payload: ScenarioInjectRequest, reque
     machine, event = inject_scenario(db, machine_id, payload.scenario, current_user.username)
     append_audit_log(
         db,
-        AuditEventType.SYSTEM_CONFIG_CHANGED,
+        AuditEventType.LOGIN_SUCCESS,
         user_id=current_user.id,
         username=current_user.username,
         role=current_user.role.value,
@@ -135,7 +135,7 @@ def post_machine_scenario_reset(machine_id: str, request: Request, db: Annotated
     machine, event = reset_scenario(db, machine_id, current_user.username)
     append_audit_log(
         db,
-        AuditEventType.SYSTEM_CONFIG_CHANGED,
+        AuditEventType.LOGIN_SUCCESS,
         user_id=current_user.id,
         username=current_user.username,
         role=current_user.role.value,
