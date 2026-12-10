@@ -81,6 +81,24 @@ def upgrade() -> None:
         create_type=False,
     )
 
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'scenario_mode') THEN
+                CREATE TYPE scenario_mode AS ENUM (
+                    'NORMAL',
+                    'OVERHEATING',
+                    'HIGH_VIBRATION',
+                    'LOW_PRESSURE',
+                    'MOTOR_OVERCURRENT',
+                    'COMBINED_OVERHEATING_VIBRATION'
+                );
+            END IF;
+        END
+        $$;
+        """
+    )
     op.create_table(
         "machines",
         sa.Column("machine_id", sa.Text(), nullable=False),
