@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "20261209_0002_day4_telemetry_schema"
-down_revision = "20261207_0001_init_users_and_audit_logs"
+down_revision = "20261207_0001"
 branch_labels = None
 depends_on = None
 

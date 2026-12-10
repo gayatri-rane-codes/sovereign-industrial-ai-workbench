@@ -176,3 +176,68 @@ def test_scenario_injection_reset_rbac_events_logs_maintenance_and_health(db_ses
         assert isinstance(h_body["factors"], list) and len(h_body["factors"]) >= 1
 
     _cleanup_users(db_session, ["d5_viewer", "d5_eng", "d5_admin"])
+
+
+def test_day5_cross_machine_isolation_invalid_scenario_idempotency_and_health_recovery(db_session: Session) -> None:
+    _, v_tok = _mk_user(db_session, "d5_iso_viewer", UserRole.VIEWER, ["CNC-001"])
+    _, e_tok = _mk_user(db_session, "d5_iso_eng", UserRole.ENGINEER, ["CNC-001"])
+    vh = {"Authorization": f"Bearer {v_tok}"}
+    eh = {"Authorization": f"Bearer {e_tok}"}
+
+    with TestClient(app) as client:
+        for path in [
+            "/api/v1/machines/MOTOR-001/events",
+            "/api/v1/machines/MOTOR-001/error-logs",
+            "/api/v1/machines/MOTOR-001/maintenance",
+            "/api/v1/machines/MOTOR-001/health",
+        ]:
+            res = client.get(path, headers=vh)
+            assert res.status_code == 403
+
+        assert client.post("/api/v1/machines/MOTOR-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh).status_code == 403
+        assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "NOT_A_REAL_SCENARIO"}, headers=eh).status_code == 422
+
+        denied_logs = db_session.execute(
+            select(AuditLog).where(AuditLog.username == "d5_iso_viewer")
+        ).scalars().all()
+        assert len(denied_logs) >= 4
+
+        inj = client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh)
+        assert inj.status_code == 200
+        advance(db_session, 25, seed="day5-idempotency")
+        db_session.commit()
+
+        events_before = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
+        logs_before = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
+
+        # Re-running advance() on already-processed ticks must not duplicate events or error logs
+        advance(db_session, 1, seed="day5-idempotency")
+        # Roll back global_tick to replay tick 25 deterministically
+        sim_state = db_session.execute(select(SimulatorState).where(SimulatorState.id == 1)).scalar_one()
+        sim_state.global_tick = 24
+        advance(db_session, 1, seed="day5-idempotency")
+        db_session.commit()
+
+        events_after = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
+        logs_after = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
+        assert events_after == events_before
+        assert logs_after == logs_before
+
+        rst = client.post("/api/v1/machines/CNC-001/scenario/reset", headers=eh)
+        assert rst.status_code == 200
+        advance(db_session, 15, seed="day5-idempotency")
+        db_session.commit()
+
+        ev_types = {
+            e.event_type.value if hasattr(e.event_type, "value") else str(e.event_type)
+            for e in db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all()
+        }
+        assert "ALERT_OPENED" in ev_types
+        assert "ALERT_CLEARED" in ev_types
+
+        h_post_reset = client.get("/api/v1/machines/CNC-001/health", headers=vh)
+        assert h_post_reset.status_code == 200
+        assert h_post_reset.json()["health_score"] >= 80
+        assert h_post_reset.json()["health_status"] == "HEALTHY"
+
+    _cleanup_users(db_session, ["d5_iso_viewer", "d5_iso_eng"])

@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "20261210_0003"
-down_revision: Union[str, None] = "20261209_0002"
+down_revision: Union[str, None] = "20261209_0002_day4_telemetry_schema"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
