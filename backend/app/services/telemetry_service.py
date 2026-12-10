@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.identity import User, UserRole
 from app.models.telemetry import (
     Alert,
+    AlertSeverity,
     AlertState,
     ErrorLog,
     ErrorLogLevel,
@@ -87,6 +88,7 @@ def get_alerts(
     machine_id: str | None = None,
     *,
     state: AlertState | None = None,
+    severity: AlertSeverity | None = None,
     allowed_machine_ids: list[str] | None = None,
 ) -> list[Alert]:
     stmt = select(Alert)
@@ -98,6 +100,8 @@ def get_alerts(
         stmt = stmt.where(Alert.machine_id.in_(allowed_machine_ids))
     if state is not None:
         stmt = stmt.where(Alert.state == state)
+    if severity is not None:
+        stmt = stmt.where(Alert.severity == severity)
     stmt = stmt.order_by(Alert.opened_tick.desc(), Alert.id.desc())
     return list(db.execute(stmt).scalars().all())
 

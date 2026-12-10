@@ -56,7 +56,7 @@ def _authorize_machine(db: Session, user: User, machine_id: str, request: Reques
             username=user.username,
             role=user.role.value,
             resource=f"/api/v1/machines/{machine_id}",
-            ip_address=_client_ip(request),
+            client_ip=_client_ip(request),
             details={"reason": "machine_not_assigned", "machine_id": machine_id},
         )
         db.commit()
@@ -121,7 +121,7 @@ def post_machine_scenario(machine_id: str, payload: ScenarioInjectRequest, reque
         username=current_user.username,
         role=current_user.role.value,
         resource=f"/api/v1/machines/{machine_id}/scenario",
-        ip_address=_client_ip(request),
+        client_ip=_client_ip(request),
         details={"action": "scenario_injected", "machine_id": machine_id, "scenario": payload.scenario.value, "scenario_start_tick": machine.scenario_start_tick},
     )
     db.commit()
@@ -140,7 +140,7 @@ def post_machine_scenario_reset(machine_id: str, request: Request, db: Annotated
         username=current_user.username,
         role=current_user.role.value,
         resource=f"/api/v1/machines/{machine_id}/scenario/reset",
-        ip_address=_client_ip(request),
+        client_ip=_client_ip(request),
         details={"action": "scenario_cleared", "machine_id": machine_id, "scenario": machine.current_scenario.value, "scenario_start_tick": machine.scenario_start_tick},
     )
     db.commit()
