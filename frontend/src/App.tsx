@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { NavLink, Route, Routes, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ShieldCheck, Cpu, Database, RefreshCw } from "lucide-react";
@@ -11,7 +11,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
-import { fleetApi, type MachineHealthResponse } from "./api/client";
+import { authApi, fleetApi, type MachineHealthResponse } from "./api/client";
 
 const FLEET_NODES = ["CNC-001", "CNC-002", "PRESS-001", "MILL-001", "TURB-001"] as const;
 
@@ -20,7 +20,7 @@ interface TelemetryPoint {
   health: number;
 }
 
-function FleetOverview() {
+function FleetOverview({ token }: { token: string }) {
   const [selectedNode, setSelectedNode] = useState<string>(FLEET_NODES[0]);
   const [history, setHistory] = useState<TelemetryPoint[]>([
     { tick: "T-04", health: 96 },
@@ -30,20 +30,20 @@ function FleetOverview() {
   ]);
 
   const healthQuery = useQuery<MachineHealthResponse>({
-    queryKey: ["machine-health", selectedNode],
-    queryFn: async () => {
-      const data = await fleetApi.getMachineHealth(selectedNode);
-      setHistory((prev) => [
-        ...prev.slice(-9),
-        {
-          tick: `T+${prev.length - 3}`,
-          health: Number(data.health_score ?? 0),
-        },
-      ]);
-      return data;
-    },
+    queryKey: ["machine-health", selectedNode, token],
+    enabled: Boolean(token),
+    staleTime: 0,
+    queryFn: () => fleetApi.getMachineHealth(selectedNode, token),
   });
 
+  useEffect(() => {
+    if (!healthQuery.data || !healthQuery.dataUpdatedAt) return;
+    const score = Number(healthQuery.data.health_score ?? 0);
+    setHistory((prev) => [
+      ...prev.slice(-9),
+      { tick: `T+${prev.length - 3}`, health: score },
+    ]);
+  }, [healthQuery.data, healthQuery.dataUpdatedAt]);
   const currentScore = healthQuery.data?.health_score ?? history[history.length - 1]?.health ?? 92;
 
   return (
@@ -51,10 +51,10 @@ function FleetOverview() {
       <div className="flex items-center justify-between border-b border-edge pb-3">
         <div>
           <h1 className="text-base font-semibold tracking-tight text-slate-100">
-            Fleet Telemetry &amp; Health Foundation
+            Fleet Telemetry & Health Foundation
           </h1>
           <p className="text-xs text-slate-400">
-            Phase 1, Day 6 — Offline-first industrial console shell
+            Phase 1, Day 6 – Offline-first industrial console shell
           </p>
         </div>
 
@@ -170,6 +170,20 @@ function AuditShell() {
 }
 
 export default function App() {
+  const [token, setToken] = useState<string>("");
+  const [username, setUsername] = useState<string>("engineer");
+  const [password, setPassword] = useState<string>("");
+  const [authError, setAuthError] = useState<string>("");
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    try {
+      const res = await authApi.login({ username, password });
+      setToken(res.access_token);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Login failed");
+    }
+  };
   const navClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
       isActive
@@ -190,6 +204,16 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          {token ? (
+            <button type="button" onClick={() => setToken("")} className="rounded border border-edge px-2 py-0.5 text-xs text-slate-200 hover:bg-surface">Sign Out</button>
+          ) : (
+            <form onSubmit={handleLogin} className="flex items-center gap-1.5">
+              <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" className="w-24 rounded border border-edge bg-canvas px-1.5 py-0.5 text-xs text-slate-100" />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="password" className="w-24 rounded border border-edge bg-canvas px-1.5 py-0.5 text-xs text-slate-100" />
+              <button type="submit" className="rounded border border-edge bg-panel px-2 py-0.5 text-xs text-slate-100 hover:bg-surface">Sign In</button>
+            </form>
+          )}
+          {authError ? <span className="text-xs text-rose-400">{authError}</span> : null}
           <span
             aria-label="ON-PREMISE"
             className="tabular-metric inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-emerald-300"
@@ -215,14 +239,14 @@ export default function App() {
           </NavLink>
           <NavLink to="/audit" className={navClass}>
             <ShieldCheck className="h-3.5 w-3.5" />
-            Audit &amp; RBAC
+            Audit & RBAC
           </NavLink>
         </aside>
 
         <main className="flex-1 min-w-0 p-6">
           <Routes>
             <Route path="/" element={<Navigate to="/fleet" replace />} />
-            <Route path="/fleet" element={<FleetOverview />} />
+            <Route path="/fleet" element={<FleetOverview token={token} />} />
             <Route path="/audit" element={<AuditShell />} />
           </Routes>
         </main>
@@ -230,3 +254,7 @@ export default function App() {
     </div>
   );
 }
+
+
+
+
