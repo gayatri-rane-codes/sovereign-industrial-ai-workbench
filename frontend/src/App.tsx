@@ -1,7 +1,51 @@
-﻿import { NavLink, Route, Routes, Navigate } from "react-router-dom";
-import { Activity, ShieldCheck, Cpu, Database } from "lucide-react";
+﻿import { useState } from "react";
+import { NavLink, Route, Routes, Navigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, ShieldCheck, Cpu, Database, RefreshCw } from "lucide-react";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+import { fleetApi, type MachineHealthResponse } from "./api/client";
+
+const FLEET_NODES = ["CNC-001", "CNC-002", "PRESS-001", "MILL-001", "TURB-001"] as const;
+
+interface TelemetryPoint {
+  tick: string;
+  health: number;
+}
 
 function FleetOverview() {
+  const [selectedNode, setSelectedNode] = useState<string>(FLEET_NODES[0]);
+  const [history, setHistory] = useState<TelemetryPoint[]>([
+    { tick: "T-04", health: 96 },
+    { tick: "T-03", health: 94 },
+    { tick: "T-02", health: 93 },
+    { tick: "T-01", health: 92 },
+  ]);
+
+  const healthQuery = useQuery<MachineHealthResponse>({
+    queryKey: ["machine-health", selectedNode],
+    queryFn: async () => {
+      const data = await fleetApi.getMachineHealth(selectedNode);
+      setHistory((prev) => [
+        ...prev.slice(-9),
+        {
+          tick: `T+${prev.length - 3}`,
+          health: Number(data.health_score ?? 0),
+        },
+      ]);
+      return data;
+    },
+  });
+
+  const currentScore = healthQuery.data?.health_score ?? history[history.length - 1]?.health ?? 92;
+
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between border-b border-edge pb-3">
@@ -13,8 +57,33 @@ function FleetOverview() {
             Phase 1, Day 6 — Offline-first industrial console shell
           </p>
         </div>
-        <div className="tabular-metric rounded border border-edge bg-surface px-3 py-1.5 text-xs text-slate-300">
-          VIEWPORT TARGET: 1280px+
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Select machine node"
+            value={selectedNode}
+            onChange={(e) => setSelectedNode(e.target.value)}
+            className="tabular-metric rounded border border-edge bg-surface px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+          >
+            {FLEET_NODES.map((node) => (
+              <option key={node} value={node}>
+                {node}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => healthQuery.refetch()}
+            className="inline-flex items-center gap-1.5 rounded border border-edge bg-surface px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-panel"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${healthQuery.isFetching ? "animate-spin" : ""}`} />
+            Poll Health
+          </button>
+
+          <div className="tabular-metric rounded border border-edge bg-surface px-3 py-1.5 text-xs text-slate-300">
+            VIEWPORT TARGET: 1280px+
+          </div>
         </div>
       </div>
 
@@ -29,10 +98,10 @@ function FleetOverview() {
         </div>
         <div className="rounded border border-edge bg-surface p-3.5">
           <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Telemetry Stream
+            {selectedNode} Health Score
           </div>
           <div className="tabular-metric mt-1 text-xl font-semibold text-emerald-400">
-            READY
+            {currentScore}
           </div>
         </div>
         <div className="rounded border border-edge bg-surface p-3.5">
@@ -50,6 +119,42 @@ function FleetOverview() {
           <div className="tabular-metric mt-1 text-xl font-semibold text-sky-400">
             PGVECTOR
           </div>
+        </div>
+      </div>
+
+      <div className="rounded border border-edge bg-surface p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Health Monotonicity Trend ({selectedNode})
+          </span>
+          <span className="tabular-metric text-xs text-slate-400">
+            {healthQuery.isError ? "OFFLINE / AWAITING BACKEND" : "RECHARTS · TABULAR"}
+          </span>
+        </div>
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={history}>
+              <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" />
+              <XAxis dataKey="tick" stroke="#94A3B8" tick={{ fontSize: 11 }} />
+              <YAxis domain={[0, 100]} stroke="#94A3B8" tick={{ fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#111827",
+                  borderColor: "#1E293B",
+                  color: "#F1F5F9",
+                  fontSize: "12px",
+                }}
+              />
+              <Line
+                type="monotone"
+                dataKey="health"
+                stroke="#38BDF8"
+                strokeWidth={2}
+                dot={{ r: 3, fill: "#38BDF8" }}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
         </div>
       </div>
     </section>
