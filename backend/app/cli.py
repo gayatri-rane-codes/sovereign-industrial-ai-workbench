@@ -144,66 +144,6 @@ def seed_users() -> int:
 
 
 
-def seed_maintenance_in_session(db) -> int:
-    inserted = 0
-    for machine_id, records in MAINTENANCE_SEED_RECORDS.items():
-        if db.execute(select(Machine.machine_id).where(Machine.machine_id == machine_id)).scalar_one_or_none() is None:
-            continue
-        for performed_on, work_type, technician, description, parts_replaced in records:
-            existing = db.execute(
-                select(MaintenanceHistory.id).where(
-                    MaintenanceHistory.machine_id == machine_id,
-                    MaintenanceHistory.performed_on == performed_on,
-                    MaintenanceHistory.work_type == work_type,
-                )
-            ).scalar_one_or_none()
-            if existing is None:
-                db.add(
-                    MaintenanceHistory(
-                        machine_id=machine_id,
-                        performed_on=performed_on,
-                        work_type=work_type,
-                        technician=technician,
-                        description=description,
-                        parts_replaced=parts_replaced,
-                    )
-                )
-                inserted += 1
-    return inserted
-
-
-def seed_maintenance() -> int:
-    db = SessionLocal()
-    try:
-        inserted = seed_maintenance_in_session(db)
-        db.commit()
-        print(f"Seeded {inserted} maintenance records.")
-        return 0
-    except Exception as exc:
-        db.rollback()
-        print(f"seed-maintenance failed: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        db.close()
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m app.cli")
-    subparsers = parser.add_subparsers(dest="command", required=True)
-    subparsers.add_parser("seed-users", help="Seed initial ADMIN, ENGINEER, and VIEWER users from env vars")
-    subparsers.add_parser("seed-maintenance", help="Seed deterministic maintenance history per machine")
-    args = parser.parse_args(argv)
-    if args.command == "seed-users":
-        return seed_users()
-    if args.command == "seed-maintenance":
-        return seed_maintenance()
-    return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 MAINTENANCE_SEED_RECORDS: dict[str, list[tuple[date, MaintenanceWorkType, str, str, str]]] = {
     "CNC-001": [
         (date(2026, 8, 12), MaintenanceWorkType.INSPECTION, "R. Kulkarni", "Spindle runout and drawbar check on CNC-001", "None"),
@@ -266,5 +206,38 @@ def seed_maintenance_in_session(db) -> int:
                 )
                 inserted += 1
     return inserted
+
+
+def seed_maintenance() -> int:
+    db = SessionLocal()
+    try:
+        inserted = seed_maintenance_in_session(db)
+        db.commit()
+        print(f"Seeded {inserted} maintenance records.")
+        return 0
+    except Exception as exc:
+        db.rollback()
+        print(f"seed-maintenance failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("seed-users", help="Seed initial ADMIN, ENGINEER, and VIEWER users from env vars")
+    subparsers.add_parser("seed-maintenance", help="Seed deterministic maintenance history per machine")
+    args = parser.parse_args(argv)
+    if args.command == "seed-users":
+        return seed_users()
+    if args.command == "seed-maintenance":
+        return seed_maintenance()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
 
 

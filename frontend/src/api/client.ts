@@ -1,4 +1,4 @@
-﻿import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") || "";
 
@@ -12,6 +12,16 @@ export interface MachineHealthResponse {
 
 export interface ScenarioInjectionRequest {
   scenario: string;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type?: string;
 }
 
 export class ApiError extends Error {
@@ -55,6 +65,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export function authHeaders(token?: string): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+
+export const authApi = {
+  login(payload: LoginRequest): Promise<LoginResponse> {
+    return requestJson<LoginResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+};
 
 export const fleetApi = {
   getMachineHealth(machineId: string, token?: string): Promise<MachineHealthResponse> {
