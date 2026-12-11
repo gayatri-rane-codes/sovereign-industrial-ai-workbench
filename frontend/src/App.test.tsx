@@ -1,8 +1,18 @@
-﻿import { describe, expect, it } from "vitest";
+﻿import { beforeAll, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
+
+beforeAll(() => {
+  if (!globalThis.ResizeObserver) {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
 
 describe("Frontend Foundation Shell", () => {
   it("renders persistent ON-PREMISE and READ-ONLY badges and desktop layout", () => {
