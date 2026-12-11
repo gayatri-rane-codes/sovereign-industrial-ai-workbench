@@ -1,0 +1,9 @@
+:root {
+  --color-canvas: #0B0F19;
+  --color-panel: #111827;
+  --color-border: #1E293B;
+  --color-normal: #10B981;
+  --color-warning: #F59E0B;
+  --color-critical: #EF4444;
+  --color-info: #06B6D4;
+}
