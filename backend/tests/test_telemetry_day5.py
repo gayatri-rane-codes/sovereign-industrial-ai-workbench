@@ -242,66 +242,66 @@ def test_day5_cross_machine_isolation_invalid_scenario_idempotency_and_health_re
 
     _cleanup_users(db_session, ["d5_iso_viewer", "d5_iso_eng"])
 
+
 def test_health_monotonicity_event_idempotency_and_route_isolation(db_session: Session) -> None:
     _, v_tok = _mk_user(db_session, "d5_gap_viewer", UserRole.VIEWER, ["CNC-001"])
     _, e_tok = _mk_user(db_session, "d5_gap_eng", UserRole.ENGINEER, ["CNC-001"])
     vh = {"Authorization": f"Bearer {v_tok}"}
     eh = {"Authorization": f"Bearer {e_tok}"}
+    client = TestClient(app)
 
-    with TestClient(app) as client:
-        assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "OVERHEATING"}, headers=vh).status_code == 403
-        assert client.post("/api/v1/machines/CNC-001/scenario/reset", headers=vh).status_code == 403
+    assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "OVERHEATING"}, headers=vh).status_code == 403
+    assert client.post("/api/v1/machines/CNC-001/scenario/reset", headers=vh).status_code == 403
 
-        unassigned_reads = [
-            "/api/v1/machines/PUMP-001/events",
-            "/api/v1/machines/PUMP-001/error-logs",
-            "/api/v1/machines/PUMP-001/maintenance",
-            "/api/v1/machines/PUMP-001/health",
-        ]
-        for path in unassigned_reads:
-            res = client.get(path, headers=eh)
-            assert res.status_code == 403
+    unassigned_reads = [
+        "/api/v1/machines/PUMP-001/events",
+        "/api/v1/machines/PUMP-001/error-logs",
+        "/api/v1/machines/PUMP-001/maintenance",
+        "/api/v1/machines/PUMP-001/health",
+    ]
+    for path in unassigned_reads:
+        assert client.get(path, headers=eh).status_code == 403
 
-        assert client.post("/api/v1/machines/PUMP-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh).status_code == 403
-        assert client.post("/api/v1/machines/PUMP-001/scenario/reset", headers=eh).status_code == 403
+    assert client.post("/api/v1/machines/PUMP-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh).status_code == 403
+    assert client.post("/api/v1/machines/PUMP-001/scenario/reset", headers=eh).status_code == 403
 
-        denied_audits = db_session.execute(
-            select(AuditLog).where(AuditLog.username == "d5_gap_eng")
-        ).scalars().all()
-        denied_types = {
-            a.event_type.value if hasattr(a.event_type, "value") else str(a.event_type)
-            for a in denied_audits
-        }
-        assert "ACCESS_DENIED" in denied_types
-        assert len(denied_audits) >= len(unassigned_reads) + 2
+    denied_audits = db_session.execute(
+        select(AuditLog).where(AuditLog.username == "d5_gap_eng")
+    ).scalars().all()
+    denied_types = {
+        a.event_type.value if hasattr(a.event_type, "value") else str(a.event_type)
+        for a in denied_audits
+    }
+    assert "ACCESS_DENIED" in denied_types
+    assert len(denied_audits) >= len(unassigned_reads) + 2
 
-        h0 = client.get("/api/v1/machines/CNC-001/health", headers=eh)
-        assert h0.status_code == 200
-        s0 = h0.json()["health_score"]
+    h0 = client.get("/api/v1/machines/CNC-001/health", headers=eh)
+    assert h0.status_code == 200
+    s0 = h0.json()["health_score"]
 
-        assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh).status_code == 200
-        advance(db_session, 15, seed="d5-gap-mono")
-        db_session.commit()
-        s1 = client.get("/api/v1/machines/CNC-001/health", headers=eh).json()["health_score"]
+    assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "OVERHEATING"}, headers=eh).status_code == 200
+    advance(db_session, 15, seed="d5-gap-mono")
+    db_session.commit()
+    s1 = client.get("/api/v1/machines/CNC-001/health", headers=eh).json()["health_score"]
 
-        advance(db_session, 20, seed="d5-gap-mono")
-        db_session.commit()
-        s2 = client.get("/api/v1/machines/CNC-001/health", headers=eh).json()["health_score"]
+    assert client.post("/api/v1/machines/CNC-001/scenario", json={"scenario": "COMBINED_OVERHEATING_VIBRATION"}, headers=eh).status_code == 200
+    advance(db_session, 20, seed="d5-gap-mono")
+    db_session.commit()
+    s2 = client.get("/api/v1/machines/CNC-001/health", headers=eh).json()["health_score"]
 
-        assert s1 <= s0
-        assert s2 <= s1
+    assert s1 < s0
+    assert s2 < s1
 
-        ev_before = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
-        log_before = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
-        sim_state = db_session.execute(select(SimulatorState).where(SimulatorState.id == 1)).scalar_one()
-        prev_tick = sim_state.global_tick
-        sim_state.global_tick = max(0, prev_tick - 1)
-        advance(db_session, 1, seed="d5-gap-mono")
-        db_session.commit()
-        ev_after = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
-        log_after = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
-        assert ev_after == ev_before
-        assert log_after == log_before
+    ev_before = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
+    log_before = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
+    sim_state = db_session.execute(select(SimulatorState).where(SimulatorState.id == 1)).scalar_one()
+    prev_tick = sim_state.global_tick
+    sim_state.global_tick = max(0, prev_tick - 1)
+    advance(db_session, 1, seed="d5-gap-mono")
+    db_session.commit()
+    ev_after = len(db_session.execute(select(MachineEvent).where(MachineEvent.machine_id == "CNC-001")).scalars().all())
+    log_after = len(db_session.execute(select(ErrorLog).where(ErrorLog.machine_id == "CNC-001")).scalars().all())
+    assert ev_after == ev_before
+    assert log_after == log_before
 
     _cleanup_users(db_session, ["d5_gap_viewer", "d5_gap_eng"])
-
