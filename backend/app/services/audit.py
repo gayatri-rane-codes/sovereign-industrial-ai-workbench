@@ -27,6 +27,13 @@ def _sanitize_details(details: dict[str, Any] | None) -> dict[str, Any] | None:
     return sanitized
 
 
+def _to_utc_iso(ts: datetime) -> str:
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    else:
+        ts = ts.astimezone(timezone.utc)
+    return ts.isoformat()
+
 def compute_entry_hash(
     prev_hash: str,
     timestamp_iso: str,
@@ -77,7 +84,7 @@ def append_audit_log(
     user_id_str = str(user_id) if user_id is not None else None
     entry_hash = compute_entry_hash(
         prev_hash=prev_hash,
-        timestamp_iso=ts.isoformat(),
+        timestamp_iso=_to_utc_iso(ts),
         user_id_str=user_id_str,
         username=username,
         role=role,
@@ -112,7 +119,7 @@ def verify_audit_chain(db: Session) -> tuple[bool, int, int | None, str | None]:
             return False, idx, entry.id, f"prev_hash mismatch at audit_log id={entry.id}"
         recomputed = compute_entry_hash(
             prev_hash=entry.prev_hash,
-            timestamp_iso=entry.timestamp.isoformat(),
+            timestamp_iso=_to_utc_iso(entry.timestamp),
             user_id_str=str(entry.user_id) if entry.user_id is not None else None,
             username=entry.username,
             role=entry.role,

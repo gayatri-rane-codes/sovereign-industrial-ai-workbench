@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StatusBadge } from './components/StatusBadge';
@@ -58,9 +58,9 @@ describe('Day 6 guards, badge, and 401 handling', () => {
   });
 
   it('RoleGuard hides content for insufficient role', async () => {
-    window.sessionStorage.setItem('siw_auth_token', 'tok-viewer');
+    window.sessionStorage.setItem('sraw_access_token', 'tok-viewer');
     window.sessionStorage.setItem(
-      'siw_auth_user',
+      'sraw_auth_user',
       JSON.stringify({ username: 'viewer1', role: 'VIEWER', assigned_machines: [] }),
     );
 
@@ -125,9 +125,9 @@ describe('Day 6 guards, badge, and 401 handling', () => {
   });
 
   it('AuthProvider clears session when API returns 401', async () => {
-    window.sessionStorage.setItem('siw_auth_token', 'tok-eng');
+    window.sessionStorage.setItem('sraw_access_token', 'tok-eng');
     window.sessionStorage.setItem(
-      'siw_auth_user',
+      'sraw_auth_user',
       JSON.stringify({ username: 'eng1', role: 'ENGINEER', assigned_machines: ['CNC-001'] }),
     );
 
@@ -167,6 +167,6 @@ describe('Day 6 guards, badge, and 401 handling', () => {
     await waitFor(() => {
       expect(screen.getByTestId('auth-state')).toHaveTextContent('false');
     });
-    expect(window.sessionStorage.getItem('siw_auth_token')).toBeNull();
+    expect(window.sessionStorage.getItem('sraw_access_token')).toBeNull();
   });
 });

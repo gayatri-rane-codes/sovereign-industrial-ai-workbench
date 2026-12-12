@@ -1,11 +1,11 @@
-﻿"""SQLAlchemy 2.x ORM models for machines, simulator state, telemetry, alerts, and machine access."""
+"""SQLAlchemy 2.x ORM models for machines, simulator state, telemetry, alerts, and machine access."""
 
 from datetime import date, datetime, timezone
 import enum
 import uuid
 
 from sqlalchemy import (
-    BigInteger,
+    BigInteger, Integer,
     Boolean,
     DateTime,
     Enum,
@@ -80,7 +80,7 @@ class TelemetryReading(Base):
         Index("ix_telemetry_readings_machine_tick_desc", "machine_id", "tick"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(
         Text,
         ForeignKey("machines.machine_id", ondelete="CASCADE"),
@@ -108,7 +108,7 @@ class Alert(Base):
         Index("ix_alerts_machine_state_sensor", "machine_id", "state", "sensor"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(
         Text,
         ForeignKey("machines.machine_id", ondelete="CASCADE"),
@@ -139,7 +139,7 @@ class UserMachineAccess(Base):
         UniqueConstraint("user_id", "machine_id", name="uq_user_machine_access_user_machine"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -180,7 +180,7 @@ class MachineEvent(Base):
         Index("ix_machine_events_machine_tick_desc", "machine_id", "tick"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(
         Text,
         ForeignKey("machines.machine_id", ondelete="CASCADE"),
@@ -203,7 +203,7 @@ class ErrorLog(Base):
         Index("ix_error_logs_machine_level", "machine_id", "level"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(
         Text,
         ForeignKey("machines.machine_id", ondelete="CASCADE"),
@@ -227,7 +227,7 @@ class MaintenanceHistory(Base):
         Index("ix_maintenance_history_machine_date", "machine_id", "performed_on"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"), primary_key=True, autoincrement=True)
     machine_id: Mapped[str] = mapped_column(
         Text,
         ForeignKey("machines.machine_id", ondelete="CASCADE"),

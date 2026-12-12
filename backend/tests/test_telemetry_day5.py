@@ -105,9 +105,13 @@ def _mk_user(db: Session, username: str, role: UserRole, machine_ids: list[str] 
 
 
 def _cleanup_users(db: Session, usernames: list[str]) -> None:
-    db.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import disable_audit_immutability_triggers
+
+    disable_audit_immutability_triggers(db.connection())
     db.execute(delete(AuditLog).where(AuditLog.username.in_(usernames)))
-    db.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import enable_audit_immutability_triggers
+
+    enable_audit_immutability_triggers(db.connection())
     db.execute(delete(User).where(User.username.in_(usernames)))
     db.commit()
 

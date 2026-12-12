@@ -1,4 +1,4 @@
-﻿"""Integration tests for Phase 1, Day 4 telemetry persistence, alerts, machine access, and read API."""
+"""Integration tests for Phase 1, Day 4 telemetry persistence, alerts, machine access, and read API."""
 
 from collections.abc import Generator
 import os
@@ -256,11 +256,16 @@ def test_machine_isolation_rbac_history_limit_and_unauthenticated(db_session: Se
         assert tick_ok.status_code == 200
         assert tick_ok.json()["advanced_ticks"] == 2
 
-    db_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import disable_audit_immutability_triggers
+
+
+    disable_audit_immutability_triggers(db_session.connection())
     db_session.execute(
         delete(AuditLog).where(AuditLog.username.in_(["day4_viewer", "day4_engineer", "day4_admin"]))
     )
-    db_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import enable_audit_immutability_triggers
+
+    enable_audit_immutability_triggers(db_session.connection())
     db_session.execute(delete(User).where(User.username.in_(["day4_viewer", "day4_engineer", "day4_admin"])))
     db_session.commit()
     assert os.environ.get("SIMULATOR_AUTORUN", "false").lower() != "true"
@@ -323,8 +328,13 @@ def test_unique_machine_tick_and_full_unauthenticated_and_alert_isolation(db_ses
         assert alerts_resp.status_code == 200
         assert all(row["machine_id"] != "MOTOR-001" for row in alerts_resp.json())
 
-    db_session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import disable_audit_immutability_triggers
+
+
+    disable_audit_immutability_triggers(db_session.connection())
     db_session.execute(delete(AuditLog).where(AuditLog.username == "day4_extra_viewer"))
-    db_session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+    from app.models.identity import enable_audit_immutability_triggers
+
+    enable_audit_immutability_triggers(db_session.connection())
     db_session.execute(delete(User).where(User.username == "day4_extra_viewer"))
     db_session.commit()
