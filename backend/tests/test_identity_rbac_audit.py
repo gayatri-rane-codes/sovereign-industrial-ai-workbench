@@ -1,4 +1,4 @@
-import time
+﻿import time
 import uuid
 from collections.abc import Generator
 
@@ -18,39 +18,26 @@ from app.services.rate_limit import login_rate_limiter
 
 @pytest.fixture
 def db_session() -> Generator[Session, None, None]:
-    from app.models.identity import disable_audit_immutability_triggers, enable_audit_immutability_triggers
-
-    connect_args = {"timeout": 30} if settings.DATABASE_URL.startswith("sqlite") else {}
-    engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
+    engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
     SessionTesting = sessionmaker(bind=engine, autoflush=False, autocommit=False, class_=Session)
     login_rate_limiter._by_username.clear()
     login_rate_limiter._by_ip.clear()
 
     session = SessionTesting()
     try:
-        disable_audit_immutability_triggers(session.connection())
-        if session.bind.dialect.name == "postgresql":
-            session.execute(text("TRUNCATE TABLE audit_logs, users RESTART IDENTITY CASCADE"))
-        else:
-            session.execute(text("DELETE FROM audit_logs"))
-            session.execute(text("DELETE FROM users"))
-        enable_audit_immutability_triggers(session.connection())
+        session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+        session.execute(text("TRUNCATE TABLE audit_logs, users RESTART IDENTITY CASCADE"))
+        session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
         session.commit()
         yield session
     finally:
-        try:
-            session.rollback()
-            disable_audit_immutability_triggers(session.connection())
-            if session.bind.dialect.name == "postgresql":
-                session.execute(text("TRUNCATE TABLE audit_logs, users RESTART IDENTITY CASCADE"))
-            else:
-                session.execute(text("DELETE FROM audit_logs"))
-                session.execute(text("DELETE FROM users"))
-            enable_audit_immutability_triggers(session.connection())
-            session.commit()
-        finally:
-            session.close()
-            engine.dispose()
+        session.rollback()
+        session.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+        session.execute(text("TRUNCATE TABLE audit_logs, users RESTART IDENTITY CASCADE"))
+        session.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+        session.commit()
+        session.close()
+        engine.dispose()
 
 
 @pytest.fixture
@@ -228,8 +215,6 @@ def test_audit_trigger_blocks_mutation_and_tamper_detected_on_separate_connectio
     client: TestClient,
     db_session: Session,
 ) -> None:
-    from app.models.identity import disable_audit_immutability_triggers, enable_audit_immutability_triggers
-
     admin = _create_user(db_session, "audit_admin", "AuditAdmin#2026", UserRole.ADMIN)
     client.post("/api/v1/auth/login", json={"username": "audit_admin", "password": "AuditAdmin#2026"})
 
@@ -238,28 +223,23 @@ def test_audit_trigger_blocks_mutation_and_tamper_detected_on_separate_connectio
     assert verify_ok.json()["valid"] is True
     assert verify_ok.json()["checked_count"] >= 1
 
-    db_session.commit()
-
-    connect_args = {"timeout": 30} if settings.DATABASE_URL.startswith("sqlite") else {}
-    priv_engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
+    priv_engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
     try:
         with priv_engine.connect() as conn:
-            if conn.dialect.name == "sqlite":
-                enable_audit_immutability_triggers(conn)
+            with pytest.raises(Exception):
+                conn.execute(text("UPDATE audit_logs SET resource = 'tampered'"))
                 conn.commit()
+            conn.rollback()
 
             with pytest.raises(Exception):
-                with conn.begin():
-                    conn.execute(text("UPDATE audit_logs SET resource = 'tampered'"))
+                conn.execute(text("DELETE FROM audit_logs"))
+                conn.commit()
+            conn.rollback()
 
-            with pytest.raises(Exception):
-                with conn.begin():
-                    conn.execute(text("DELETE FROM audit_logs"))
-
-            with conn.begin():
-                disable_audit_immutability_triggers(conn)
-                conn.execute(text("UPDATE audit_logs SET resource = '/tampered/resource' WHERE id = 1"))
-                enable_audit_immutability_triggers(conn)
+            conn.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_no_update_delete"))
+            conn.execute(text("UPDATE audit_logs SET resource = '/tampered/resource' WHERE id = 1"))
+            conn.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_no_update_delete"))
+            conn.commit()
     finally:
         priv_engine.dispose()
 
@@ -267,4 +247,3 @@ def test_audit_trigger_blocks_mutation_and_tamper_detected_on_separate_connectio
     assert verify_fail.status_code == 200
     assert verify_fail.json()["valid"] is False
     assert verify_fail.json()["first_invalid_id"] == 1
-
