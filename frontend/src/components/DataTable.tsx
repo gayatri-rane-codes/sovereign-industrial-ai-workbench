@@ -21,7 +21,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, caption }: Dat
       <table className="w-full border-collapse text-left">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
-          <tr className="border-b border-borderline bg-canvas text-[11px] font-mono uppercase tracking-wider text-slate-400">
+          <tr className="border-b border-borderline bg-canvas text-[11px] font-mono uppercase tracking-wider [color:var(--color-text-muted)]">
             {columns.map((col) => (
               <th
                 key={col.key}

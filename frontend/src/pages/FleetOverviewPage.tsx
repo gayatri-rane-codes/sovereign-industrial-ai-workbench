@@ -15,23 +15,23 @@ export function FleetOverviewPage() {
       {
         key: 'id',
         header: 'Machine ID',
-        render: (row) => <span className="font-mono font-medium text-slate-100">{row.id}</span>,
+        render: (row) => <span className="font-mono font-medium [color:var(--color-text-primary)]">{row.id}</span>,
       },
       {
         key: 'type',
         header: 'Type',
-        render: (row) => <span className="font-mono text-slate-300">{row.machine_type}</span>,
+        render: (row) => <span className="font-mono [color:var(--color-text-secondary)]">{row.machine_type}</span>,
       },
       {
         key: 'department',
         header: 'Department',
-        render: (row) => <span className="text-slate-300">{row.department}</span>,
+        render: (row) => <span className="[color:var(--color-text-secondary)]">{row.department}</span>,
       },
       {
         key: 'scenario',
         header: 'Current Scenario',
         render: (row) => (
-          <span className="font-mono text-slate-300">{row.current_scenario || 'NOMINAL'}</span>
+          <span className="font-mono [color:var(--color-text-secondary)]">{row.current_scenario || 'NOMINAL'}</span>
         ),
       },
       {
@@ -44,7 +44,7 @@ export function FleetOverviewPage() {
         header: 'Health Score',
         align: 'right',
         render: (row) => (
-          <span className="font-mono tabular-nums text-slate-100">
+          <span className="font-mono tabular-nums [color:var(--color-text-primary)]">
             {row.health_score !== undefined && row.health_score !== null ? row.health_score : '--'}
           </span>
         ),
@@ -54,7 +54,7 @@ export function FleetOverviewPage() {
         header: 'Active Alerts',
         align: 'right',
         render: (row) => (
-          <span className="font-mono tabular-nums text-slate-100">
+          <span className="font-mono tabular-nums [color:var(--color-text-primary)]">
             {row.active_alerts_count ?? 0}
           </span>
         ),
@@ -74,7 +74,7 @@ export function FleetOverviewPage() {
         title="Accessible Machines"
         subtitle="Select a machine row to inspect machine detail"
         actions={
-          <span className="text-xs font-mono text-slate-400" data-testid="last-updated">
+          <span className="text-xs font-mono [color:var(--color-text-muted)]" data-testid="last-updated">
             Last Updated: {lastUpdatedText}
           </span>
         }

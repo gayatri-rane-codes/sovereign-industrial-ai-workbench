@@ -37,7 +37,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-slate-100 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-canvas [color:var(--color-text-primary)] flex items-center justify-center p-6">
       <div className="w-full max-w-md">
         <Panel
           title="Operator Sign In"
@@ -46,7 +46,7 @@ export function LoginPage() {
         >
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="username" className="block text-xs font-mono text-slate-300 mb-1">
+              <label htmlFor="username" className="block text-xs font-mono [color:var(--color-text-secondary)] mb-1">
                 Username
               </label>
               <input
@@ -57,12 +57,12 @@ export function LoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full border border-borderline bg-canvas px-3 py-2 text-xs font-mono text-slate-100 rounded-sm focus:border-status-info"
+                className="w-full border border-borderline bg-canvas px-3 py-2 text-xs font-mono [color:var(--color-text-primary)] rounded-sm focus:border-status-info"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-xs font-mono text-slate-300 mb-1">
+              <label htmlFor="password" className="block text-xs font-mono [color:var(--color-text-secondary)] mb-1">
                 Password
               </label>
               <input
@@ -73,7 +73,7 @@ export function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full border border-borderline bg-canvas px-3 py-2 text-xs font-mono text-slate-100 rounded-sm focus:border-status-info"
+                className="w-full border border-borderline bg-canvas px-3 py-2 text-xs font-mono [color:var(--color-text-primary)] rounded-sm focus:border-status-info"
               />
             </div>
 

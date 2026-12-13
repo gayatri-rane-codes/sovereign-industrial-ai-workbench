@@ -18,14 +18,14 @@ export function ErrorState({
         <AlertTriangle className="h-4 w-4 text-status-critical shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <p className="text-sm font-medium text-status-critical">{title}</p>
-          <p className="text-xs font-mono text-slate-300 mt-0.5">{message}</p>
+          <p className="text-xs font-mono [color:var(--color-text-secondary)] mt-0.5">{message}</p>
         </div>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="border border-borderline bg-canvas px-3 py-1.5 text-xs font-mono text-slate-100 hover:border-status-info rounded-sm"
+          className="border border-borderline bg-canvas px-3 py-1.5 text-xs font-mono [color:var(--color-text-primary)] hover:border-status-info rounded-sm"
         >
           Retry
         </button>

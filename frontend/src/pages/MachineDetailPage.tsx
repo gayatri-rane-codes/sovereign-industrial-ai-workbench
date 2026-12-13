@@ -8,7 +8,7 @@ export function MachineDetailPage() {
   return (
     <ConsoleShell pageTitle={machineId} pageSubtitle="Machine Detail">
       <div className="border border-borderline bg-panel p-4 rounded-sm">
-        <span className="font-mono text-xs text-slate-300">{machineId}</span>
+        <span className="font-mono text-xs [color:var(--color-text-secondary)]">{machineId}</span>
       </div>
     </ConsoleShell>
   );

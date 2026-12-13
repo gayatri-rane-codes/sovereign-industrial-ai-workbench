@@ -16,7 +16,7 @@
   #root {
     min-height: 100%;
     background-color: var(--color-canvas);
-    color: #f1f5f9;
+    color: var(--color-text-primary);
     font-family: 'Inter', system-ui, sans-serif;
   }
 

@@ -14,8 +14,8 @@ export function Panel({ title, subtitle, actions, children, className = '' }: Pa
       {(title || actions) && (
         <div className="flex items-center justify-between gap-4 border-b border-borderline px-4 py-3">
           <div>
-            {title && <h2 className="text-sm font-semibold tracking-tight text-slate-100">{title}</h2>}
-            {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+            {title && <h2 className="text-sm font-semibold tracking-tight [color:var(--color-text-primary)]">{title}</h2>}
+            {subtitle && <p className="text-xs [color:var(--color-text-muted)] mt-0.5">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>
