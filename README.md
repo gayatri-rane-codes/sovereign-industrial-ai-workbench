@@ -45,3 +45,16 @@ Invoke-RestMethod -Method Get -Uri "$base/alerts?state=ACTIVE" -Headers $headers
 - **Authentication**: Passwords use `argon2-cffi` with a minimum length of 12 characters. Login (`/api/v1/auth/login`) enforces per-username and per-IP rate limiting and issues HS256 JWT access tokens. Current user profile lookup is available at `GET /api/v1/auth/me`.
 - **RBAC**: Roles follow `ADMIN > ENGINEER > VIEWER` enforced via `require_role(*roles)` and machine access via `require_machine_access(machine_id)`. Unauthorized access returns HTTP `403` and records an `ACCESS_DENIED` audit entry.
 - **Immutable Audit Log**: Every entry in `audit_logs` computes `entry_hash` as SHA-256 over `prev_hash` and canonical event fields. PostgreSQL blocks `UPDATE` and `DELETE` via `trg_audit_logs_no_update_delete`.
+
+## Frontend Structure and Run Instructions
+
+- **Layout**: `frontend/src/api` (typed API client & session expiry handling), `frontend/src/features/auth` & `shell` (`AuthContext`, route/role guards, console chrome), `frontend/src/hooks` (`useFleet` live status polling), `frontend/src/pages` (`LoginPage`, `FleetOverviewPage`, `MachineDetailPage`), and `frontend/src/styles` (`tokens.css` and locally bundled fonts).
+- **Environment**: Copy `frontend/.env.example` to `frontend/.env` as needed (`VITE_API_BASE_URL` and `VITE_FLEET_POLL_INTERVAL_MS`, defaulting to `5000` ms).
+- **Run & Verify (PowerShell)**:
+  - Install dependencies: `Set-Location frontend; npm ci`
+  - Start dev server (`http://127.0.0.1:5173`, proxying `/api` to `http://127.0.0.1:8000`): `npm run dev -- --host 127.0.0.1`
+  - Run lint, tests, and production build:
+    - `npm run lint`
+    - `npm run test -- --run`
+    - `npm run build`
+- **Constraints**: Local-only assets and CSS variables (`tokens.css`); no external CDNs, no emojis or decorative gradients, and PostgreSQL 16 (no SQLite).
